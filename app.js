@@ -1032,16 +1032,78 @@ async function detectOnce() {
   if (aiReady() && CHAT.autoSee) return chatVision(p.class, preds.map(q => q.class)); react(p.class);
 }
 const OUTFIT = {name: 'latex'}; window.__nova.OUTFIT = OUTFIT; window.__nova.setOutfit = (n, sp) => setOutfit(n, sp);
-const OUTFIT_LABEL = {latex: 'Latex set', qipao: 'Qipao', gown: 'Backless gown', bikini: 'Summer bikini', denim: 'Denim shorts & tank'};
-const OUTFIT_ORDER = ['latex', 'qipao', 'gown', 'bikini', 'denim'];
+const OUTFIT_LABEL = {latex: 'Latex set', qipao: 'Qipao', gown: 'Backless gown', bikini: 'Summer bikini', denim: 'Denim shorts & tank',
+  bodycon: 'Ruched bodycon mini', satin: 'Satin cowl slip dress', cutout: 'One-shoulder cutout dress', lace: 'Lace & sheer party dress', sequin: 'Sequin & feather mini'};
+const OUTFIT_ORDER = ['latex', 'qipao', 'gown', 'bikini', 'denim', 'bodycon', 'satin', 'cutout', 'lace', 'sequin'];
+const OUTFIT_GROUP = {latex: 'signature', qipao: 'signature', gown: 'signature', bikini: 'summer', denim: 'summer', bodycon: 'party', satin: 'party', cutout: 'party', lace: 'party', sequin: 'party'};
+const NO_BOOTS = new Set(['gown', 'bikini', 'satin']);
+/* Party collection lives in its own file and loads the first time a Party outfit is picked. */
+const PARTY = {state: 'none', promise: null, tintMats: []};
+const TINTS = {obsidian: {c: '#0b0a0d', m: 0.0, r: 0.62}, emerald: {c: '#0d5a3c', m: 0.0, r: 0.55}, ruby: {c: '#8e0f26', m: 0.0, r: 0.55}, charcoal: {c: '#3a3b40', m: 0.75, r: 0.32}};
+function loadParty() {
+  if (PARTY.promise) return PARTY.promise;
+  PARTY.state = 'loading';
+  PARTY.promise = new Promise((res, rej) => new T.GLTFLoader().load('./assets/party.glb', res, undefined, rej)).then(g => {
+    const rig = NODE.NOVA_Rig || meshes.NOVA_Body.parent, add = [];
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse(o => { if (o.isMesh) add.push(o); });
+    for (const m of add) {
+      const tag = m.userData.outfit || (m.parent && m.parent.userData.outfit);
+      m.updateMatrixWorld(true); const local = (m.parent && m.parent.isGroup && m.parent !== g.scene) ? new T.Matrix4().multiplyMatrices(m.parent.matrix, m.matrix) : m.matrix.clone();
+      if (m.isSkinnedMesh) {
+        const bones = m.skeleton.bones.map(b => NODE[b.name] || b);
+        const skel = new T.Skeleton(bones, m.skeleton.boneInverses);
+        rig.add(m); m.matrix.copy(local); m.matrix.decompose(m.position, m.quaternion, m.scale);
+        m.bind(skel, m.bindMatrix);
+      } else { rig.add(m); m.matrix.copy(local); m.matrix.decompose(m.position, m.quaternion, m.scale); }
+      m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.visible = false; meshes[m.name] = m;
+      m.userData.outfit = tag;
+      partyMaterial(m);
+    }
+    root.updateMatrixWorld(true); PARTY.state = 'ready'; return add;
+  }).catch(e => { PARTY.state = 'none'; PARTY.promise = null; throw e; });
+  return PARTY.promise;
+}
+function partyMaterial(m) {
+  const n = m.material && m.material.name, F = T.FrontSide, D = T.DoubleSide;
+  if (n === 'Party_Knit') { const mt = upgrade(m, {roughness: 0.62, sheen: 0.35, sheenColor: C('#6a6a78'), sheenRoughness: 0.6, envMapIntensity: 0.5, side: D}, {rim: 0.1}); PARTY.tintMats.push(mt); }
+  else if (n === 'Party_Satin') upgrade(m, {roughness: 0.28, sheen: 0.8, sheenColor: C('#ff8fb0'), sheenRoughness: 0.35, clearcoat: 0.15, clearcoatRoughness: 0.3, envMapIntensity: 0.8, side: D}, {rim: 0.1});
+  else if (n === 'Party_Crepe') upgrade(m, {roughness: 0.78, sheen: 0.3, sheenColor: C('#ff6b7d'), sheenRoughness: 0.7, envMapIntensity: 0.4, side: D}, {rim: 0.08});
+  else if (n === 'Party_Lining') upgrade(m, {roughness: 0.45, sheen: 0.4, sheenColor: C('#5a4a66'), sheenRoughness: 0.4, envMapIntensity: 0.55, side: D}, {rim: 0.1});
+  else if (n === 'Party_Lace' || n === 'Party_Feather') {
+    const mt = upgrade(m, {roughness: n === 'Party_Lace' ? 0.6 : 0.8, sheen: 0.5, sheenColor: C('#8a7a99'), sheenRoughness: 0.6, envMapIntensity: 0.35, side: D, transparent: false, alphaTest: 0.45, depthWrite: true}, {rim: 0.05});
+    mt.alphaToCoverage = true;
+  }
+  else if (n === 'Party_Sequin') upgrade(m, {roughness: 0.22, metalness: 0.85, clearcoat: 0.4, clearcoatRoughness: 0.15, envMapIntensity: 1.3, side: D, iridescence: 0.25}, {rim: 0.12});
+  else if (n === 'Party_Velvet') upgrade(m, {roughness: 0.85, sheen: 1.0, sheenColor: C('#9a2a48'), sheenRoughness: 0.35, envMapIntensity: 0.3, specularIntensity: 0.3, side: D}, {rim: 0.06});
+  else if (m.material) upgrade(m, {side: D}, {rim: 0.08});
+}
+function setTint(t) {
+  const v = TINTS[t]; if (!v) return; PARTY.tint = t;
+  for (const mt of PARTY.tintMats) { mt.color.set(v.c); mt.metalness = v.m; mt.roughness = v.r; mt.sheenColor.set(t === 'charcoal' ? '#c8ccd8' : '#6a6a78'); }
+  document.querySelectorAll('button[data-tint]').forEach(b => b.classList.toggle('on', b.dataset.tint === t));
+}
+window.__nova.setTint = setTint; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
+function showGroup(g) {
+  document.querySelectorAll('button[data-otab]').forEach(b => { const on = b.dataset.otab === g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('.ogroup').forEach(d => d.hidden = d.dataset.group !== g);
+}
+window.__nova.showGroup = showGroup;
 const BOOTS = /^Boot/;
 function setOutfit(name, speak) {
+  if (!OUTFIT_LABEL[name]) return;
+  if (OUTFIT_GROUP[name] === 'party' && PARTY.state !== 'ready') {
+    document.body.classList.add('busy');
+    if (speak && PARTY.state !== 'loading') say('One sec, grabbing my party dress.');
+    return loadParty().then(() => { document.body.classList.remove('busy'); setOutfit(name, speak); })
+      .catch(e => { document.body.classList.remove('busy'); console.warn('party outfits failed to load', e); say('Hmm, my party wardrobe did not load. Check your connection and try again.'); });
+  }
   OUTFIT.name = name;
   root.traverse(o => {
     if (!o.isMesh) return;
     const tag = o.userData.outfit || (o.parent && o.parent.userData.outfit);
     if (tag) o.visible = tag === name;
-    if (BOOTS.test(o.name)) o.visible = name !== 'gown' && name !== 'bikini';
+    if (BOOTS.test(o.name)) o.visible = !NO_BOOTS.has(name);
     if (o.name === 'Brief') o.visible = name === 'latex';
   });
   skinMat.defines = skinMat.defines || {};
@@ -1049,6 +1111,8 @@ function setOutfit(name, speak) {
   skinMat.needsUpdate = true;
   for (const c of CHAINS) c.reset();
   document.querySelectorAll('button[data-outfit]').forEach(b => b.classList.toggle('on', b.dataset.outfit === name));
+  showGroup(OUTFIT_GROUP[name]);
+  document.querySelectorAll('.tints').forEach(d => d.hidden = name !== 'bodycon');
   if (speak && MODE.ar === 'observer') return say(line('outfit'));
   if (speak) say(pick({flirty: ['Ooh, you picked this one? Good taste.', 'How do I look?'], happy: ['A new outfit! I love it!', 'Yay, change of style!'], sad: ['Oh… a new outfit. Thank you.', 'It does feel a bit nicer.'], seduced: ['Mm. You like me in this?', 'Better?']}[MOOD.name]));
 }
@@ -1142,6 +1206,13 @@ function command(t) {
   if (has('gown', 'evening dress')) return setOutfit('gown', true);
   if (has('bikini', 'swimsuit', 'swim suit', 'beach')) return setOutfit('bikini', true);
   if (has('denim', 'shorts', 'tank top', 'jeans', 'summer')) return setOutfit(has('bikini') ? 'bikini' : 'denim', true);
+  if (has('bodycon', 'ruched', 'mini dress', 'black dress')) return setOutfit('bodycon', true);
+  if (has('satin', 'slip dress', 'cowl')) return setOutfit('satin', true);
+  if (has('cutout', 'cut out', 'one shoulder', 'one-shoulder', 'asymmetric')) return setOutfit('cutout', true);
+  if (has('lace', 'sheer', 'mesh dress')) return setOutfit('lace', true);
+  if (has('sequin', 'sparkly', 'feather', 'velvet')) return setOutfit('sequin', true);
+  if (has('party dress', 'party wear', 'party outfit', 'party')) return setOutfit('bodycon', true);
+  if (OUTFIT.name === 'bodycon') for (const t of Object.keys(TINTS)) if (t === 'charcoal' ? has('charcoal', 'metallic') : has(t)) { setTint(t); return say('Like this colour?'); }
   if (has('latex', 'original outfit')) return setOutfit('latex', true);
   if (has('change outfit', 'change your outfit', 'change clothes', 'new outfit')) { const o = OUTFIT_ORDER; return setOutfit(o[(o.indexOf(OUTFIT.name) + 1) % o.length], true); }
   if (has('wave')) { waveBack(); return say(line('wave')); }
@@ -1179,7 +1250,7 @@ Keep every reply short and natural for speech: 1-3 sentences, under 45 words, no
 Keep it PG-13: playful flirting is fine, nothing sexually explicit, nothing hateful or dangerous.
 You can move your body. When the user asks you to do something physical (or it fits naturally), add actions from this exact list:
 backflip, frontflip, jump, spin, dance, wave, nod, shake_head, bow, smile, think, hair_flip, blow_kiss.
-You can also change your mood (flirty, sad, happy, seduced) or outfit (latex, qipao, gown, bikini, denim) when asked.
+You can also change your mood (flirty, sad, happy, seduced) or outfit (latex, qipao, gown, bikini, denim, bodycon, satin, cutout, lace, sequin) when asked. Party outfits: bodycon = ruched mini, satin = cowl-neck slip, cutout = one-shoulder dress, lace = lace party dress, sequin = sequin and feather mini.
 Right now: outfit "${OUTFIT.name}"; what you can see: ${seenNow()}.
 Reply ONLY with a JSON object: {"say": "<what you say>", "actions": ["..."], "mood": "<optional>", "outfit": "<optional>"}.`;
 }
@@ -1343,6 +1414,8 @@ $('overlay').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mood) setMood(b.dataset.mood, !document.body.classList.contains('menu'));
   if (b.dataset.outfit) setOutfit(b.dataset.outfit, !document.body.classList.contains('menu'));
+  if (b.dataset.otab) { showGroup(b.dataset.otab); if (b.dataset.otab === 'party') loadParty().catch(() => {}); }
+  if (b.dataset.tint) setTint(b.dataset.tint);
   if (b.id === 'outfitbtn') $('outfits').classList.toggle('open');
   if (b.dataset.start) startFrom(b.dataset.start);
   if (b.id === 'menubtn') showMenu(true);

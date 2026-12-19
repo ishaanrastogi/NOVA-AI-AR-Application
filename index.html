@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=13">
+<link rel="stylesheet" href="./styles.css?v=14">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -48,12 +48,32 @@
         <button data-mood="seduced">Seduced</button>
       </div>
       <p class="label">Outfit</p>
-      <div class="seg seg-outfits" role="group" aria-label="Outfit">
+      <div class="otabs" role="group" aria-label="Outfit collection">
+        <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
+        <button data-otab="summer" aria-pressed="false">Summer</button>
+        <button data-otab="party" aria-pressed="false">Party</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="signature" role="group" aria-label="Signature outfits">
         <button data-outfit="latex" class="on">Latex set</button>
         <button data-outfit="qipao">Qipao</button>
         <button data-outfit="gown">Backless gown</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="summer" role="group" aria-label="Summer outfits" hidden>
         <button data-outfit="bikini">Summer bikini</button>
         <button data-outfit="denim">Denim &amp; tank</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="party" role="group" aria-label="Party outfits" hidden>
+        <button data-outfit="bodycon">Ruched bodycon</button>
+        <button data-outfit="satin">Satin cowl slip</button>
+        <button data-outfit="cutout">One-shoulder cutout</button>
+        <button data-outfit="lace">Lace &amp; sheer</button>
+        <button data-outfit="sequin">Sequin &amp; feathers</button>
+      </div>
+      <div class="seg tints" role="group" aria-label="Bodycon colour" hidden>
+        <button data-tint="obsidian" class="on">Obsidian</button>
+        <button data-tint="emerald">Emerald</button>
+        <button data-tint="ruby">Ruby</button>
+        <button data-tint="charcoal">Metallic charcoal</button>
       </div>
       <div class="menu-tools">
         <button id="menuvoice" class="tool">Voice: off</button>
@@ -120,16 +140,38 @@
       <button class="tool" id="tune">Physics</button>
       <button class="tool" id="reset">Reset</button>
     </div>
-    <div class="row outfits" id="outfits" role="group" aria-label="Outfit">
-      <button data-outfit="latex" class="on">Latex set</button>
-      <button data-outfit="qipao">Qipao</button>
-      <button data-outfit="gown">Backless gown</button>
-      <button data-outfit="bikini">Summer bikini</button>
-      <button data-outfit="denim">Denim &amp; tank</button>
+    <div class="outfits" id="outfits">
+      <div class="otabs" role="group" aria-label="Outfit collection">
+        <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
+        <button data-otab="summer" aria-pressed="false">Summer</button>
+        <button data-otab="party" aria-pressed="false">Party</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="signature" role="group" aria-label="Signature outfits">
+        <button data-outfit="latex" class="on">Latex set</button>
+        <button data-outfit="qipao">Qipao</button>
+        <button data-outfit="gown">Backless gown</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="summer" role="group" aria-label="Summer outfits" hidden>
+        <button data-outfit="bikini">Summer bikini</button>
+        <button data-outfit="denim">Denim &amp; tank</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="party" role="group" aria-label="Party outfits" hidden>
+        <button data-outfit="bodycon">Ruched bodycon</button>
+        <button data-outfit="satin">Satin cowl slip</button>
+        <button data-outfit="cutout">One-shoulder cutout</button>
+        <button data-outfit="lace">Lace &amp; sheer</button>
+        <button data-outfit="sequin">Sequin &amp; feathers</button>
+      </div>
+      <div class="seg tints" role="group" aria-label="Bodycon colour" hidden>
+        <button data-tint="obsidian" class="on">Obsidian</button>
+        <button data-tint="emerald">Emerald</button>
+        <button data-tint="ruby">Ruby</button>
+        <button data-tint="charcoal">Metallic charcoal</button>
+      </div>
     </div>
   </nav>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=13"></script>
+<script type="module" src="./app.js?v=14"></script>
 </body>
 </html>

@@ -137,3 +137,13 @@ body.chat-voice #chat{bottom:auto}
   body.chat-voice #chat{height:auto}
 }
 @media (prefers-reduced-motion:reduce){#voicemic.on{animation:none}}
+/* outfit collections: Signature | Summer | Party */
+.otabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin:0 0 6px;background:var(--glass);border:1px solid #38e0ff55;border-radius:16px}
+.otabs button{min-width:0;padding:0 6px}
+.otabs button.on{background:#38e0ff33;color:#fff;box-shadow:inset 0 0 0 2px var(--cyan)}
+.ogroup[hidden],.tints[hidden]{display:none}
+.tints{grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr));border-color:#ff3fa455}
+.tints button.on{background:var(--pink);color:#1a0626}
+.outfits{flex-direction:column;align-items:stretch;max-width:min(96vw,560px);margin:0 auto}
+.outfits .seg{margin:0}
+.outfits .seg-outfits{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
