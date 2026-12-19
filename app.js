@@ -1,0 +1,965 @@
+/* NOVA — interactive viewer for NOVA.glb (built in Blender from a MakeHuman CC0 base, rigged, with facial morphs).
+   Hair, skirt, chains, ID tag and necklace are simulated live (Verlet). Everything physical is expressed in the
+   model's rest pose and carried along by each bone's "delta" transform (current world × rest-world inverse). */
+/* NOVA AI · Web AR — Three.js r187. Studio mode (neon rooftop) and AR camera mode (phone camera behind a transparent canvas),
+   optional WebXR immersive AR on Android Chrome, COCO-SSD object commentary with speech, and four mood modes. */
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {DecalGeometry} from 'three/addons/geometries/DecalGeometry.js';
+import {Reflector} from 'three/addons/objects/Reflector.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import GUI from 'lil-gui';
+import {ARButton} from 'three/addons/webxr/ARButton.js';
+{
+const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
+const $ = id => document.getElementById(id);
+const C = hex => new T.Color(hex);   // r152+: hex is converted to the linear working space automatically
+const PI = Math.PI;   // r155+ physical light units: legacy intensities x pi
+const V3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const setLoad = s => { $('load').textContent = s; };
+const _v = V3(), _w = V3(), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion();
+
+/* =================================================================== renderer, scene, camera */
+const stage = $('stage');
+const renderer = new T.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'high-performance'});
+renderer.xr.enabled = true; renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.8;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+stage.appendChild(renderer.domElement);
+const GL2 = true;
+const scene = new T.Scene();
+const BG = C('#0a0620'); scene.background = BG; scene.fog = new T.Fog(BG, 7, 24);
+const camera = new T.PerspectiveCamera(36, 1, 0.02, 90);
+const HOME = {pos: V3(0, 1.3, 3.35), target: V3(0, 1.0, 0)};
+camera.position.copy(HOME.pos);
+const controls = new T.OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME.target); controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.75; controls.minDistance = 0.28; controls.maxDistance = 7; controls.maxPolarAngle = Math.PI * 0.6;
+controls.touches = {ONE: T.TOUCH.ROTATE, TWO: T.TOUCH.DOLLY_PAN};
+controls.update();
+
+function makeEnv() {
+  const s = new T.Scene();
+  s.add(new T.Mesh(new T.BoxGeometry(24, 12, 24), new T.MeshBasicMaterial({color: C('#0d0824'), side: T.BackSide})));
+  const panel = (w, h, x, y, z, col, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({color: C(col).multiplyScalar(k), side: T.DoubleSide})); m.position.set(x, y, z); m.lookAt(0, 1, 0); s.add(m); };
+  panel(3, 7, -6, 3, -5, '#ff3fb0', 1.6); panel(2.5, 6, 6, 3, -4.5, '#3fd8ff', 1.2); panel(9, 5, 1, 6, 6, '#fff0f6', 0.9); panel(4, 3, -6, 2, 5, '#b46cff', 0.9); panel(30, 2, 0, -1.5, 0, '#1b0f3d', 1);
+  const pm = new T.PMREMGenerator(renderer); const tex = pm.fromScene(s, 0.03).texture; pm.dispose(); return tex;
+}
+scene.environment = makeEnv();
+scene.add(new T.HemisphereLight(C('#b49aff'), C('#140a2c'), 0.35 * PI));
+const key = new T.DirectionalLight(C('#fff1ea'), 1.25 * PI);
+key.position.set(1.1, 3.2, 2.8); key.target.position.set(0, 1.0, 0); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, {left: -1.1, right: 1.1, top: 1.25, bottom: -1.0, near: 0.5, far: 9}); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.02; key.shadow.radius = 3;
+scene.add(key, key.target);
+const rimP = new T.SpotLight(C('#ff3fb0'), 2.2 * PI, 9, 0.75, 0.85, 1.2); rimP.position.set(-1.9, 2.3, -1.7); rimP.target.position.set(0, 1.1, 0); scene.add(rimP, rimP.target);
+const rimC = new T.SpotLight(C('#3fd8ff'), 1.6 * PI, 9, 0.75, 0.85, 1.2); rimC.position.set(2.0, 1.9, -1.5); rimC.target.position.set(0, 1.0, 0); scene.add(rimC, rimC.target);
+const fill = new T.PointLight(C('#ffc6dc'), 0.35 * PI, 6, 1.5); fill.position.set(-1.4, 0.8, 1.9); scene.add(fill);
+const faceLight = new T.PointLight(C('#fff4f8'), 0.015 * PI, 3, 2); faceLight.position.set(0.1, 1.7, 1.1); scene.add(faceLight);
+
+/* =================================================================== shader enhancements */
+const UNI = {thighJL: {value: new THREE.Vector3()}, thighJR: {value: new THREE.Vector3()}, time: {value: 0}, keyDir: {value: V3()}, rimDir: {value: V3()}, rimCol: {value: C('#ff4fb8')}, keyCol: {value: C('#ffeef6')}};
+function enhance(mat, o = {}) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.rimColor = {value: o.rimColor || C('#ff5ab8')}; sh.uniforms.rimStr = {value: o.rim ?? 0.4};
+    sh.uniforms.keyDir = UNI.keyDir; sh.uniforms.rimDir = UNI.rimDir; sh.uniforms.rimCol = UNI.rimCol; sh.uniforms.keyCol = UNI.keyCol;
+    let vs = sh.vertexShader, fs = sh.fragmentShader;
+    if (o.net) {
+      vs = vs.replace('#include <common>', '#include <common>\nattribute vec2 netuv; varying vec2 vNet;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNet = netuv;');
+      fs = fs.replace('#include <common>', '#include <common>\nvarying vec2 vNet;');
+    }
+    if (o.net) {
+      sh.uniforms.thighJL = UNI.thighJL; sh.uniforms.thighJR = UNI.thighJR;
+      vs = vs.replace('#include <common>', '#include <common>\nuniform vec3 thighJL; uniform vec3 thighJR;')
+             .replace('vNet = netuv;', 'vNet = netuv;\n if (netuv.x < 40.0) { float hy = netuv.y; float w = smoothstep(-0.36, -0.2, hy) * (1.0 - smoothstep(-0.03, 0.05, hy)); transformed += (position.x > 0.0 ? thighJL : thighJR) * w; }');
+    }
+    if (o.hair) {
+      vs = vs.replace('#include <common>', '#include <common>\nattribute vec3 tang; varying vec3 vTan;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTan = normalize((viewMatrix * vec4(tang, 0.0)).xyz);');
+      fs = fs.replace('#include <common>', '#include <common>\nvarying vec3 vTan;');
+    }
+    fs = fs.replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimStr; uniform vec3 keyDir; uniform vec3 rimDir; uniform vec3 rimCol; uniform vec3 keyCol;')
+           .replace('void main() {', 'void main() {\n float netLine = 0.0;');
+    if (o.net) fs = fs.replace('#include <map_fragment>', `#include <map_fragment>
+      if (vNet.x < 40.0) {
+        vec2 g = vec2(vNet.x + vNet.y, vNet.x - vNet.y) / 0.0135;
+        vec2 aa = fwidth(g) * 0.9 + 1e-4; vec2 f = abs(fract(g) - 0.5);
+        vec2 l = smoothstep(vec2(0.43) - aa, vec2(0.43) + aa, f);
+        float line = max(l.x, l.y); line = mix(line, 0.26, smoothstep(0.12, 0.4, max(aa.x, aa.y)));
+        diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.95, 0.87, 0.9), vec3(0.03, 0.02, 0.035), line);
+        netLine = line;
+      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.75, netLine);');
+    fs = fs.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec3 Vd = normalize(vViewPosition);
+        float fr = pow(1.0 - saturate(dot(normal, Vd)), 3.0);
+        totalEmissiveRadiance += rimColor * fr * rimStr * (1.0 - netLine * 0.6);
+        ${o.sss ? `float nl = dot(normal, keyDir);
+        float wrap = saturate((nl + 0.45) / 1.45) - saturate(nl);
+        totalEmissiveRadiance += diffuseColor.rgb * keyCol * vec3(1.0, 0.34, 0.24) * wrap * ${o.sss.toFixed(2)} * (1.0 - netLine);
+        float back = pow(saturate(dot(Vd, -rimDir)), 4.0) * 0.0 + pow(1.0 - saturate(dot(normal, Vd)), 2.0) * saturate(dot(-normal, rimDir) * 0.5 + 0.5);
+        totalEmissiveRadiance += rimCol * diffuseColor.rgb * back * 0.35;` : ''} }`);
+    if (o.hair) fs = fs.replace('#include <opaque_fragment>', `
+      { vec3 Tn = normalize(vTan); vec3 Vd = normalize(vViewPosition);
+        vec3 H1 = normalize(keyDir + Vd); float t1 = dot(Tn, H1); float s1 = sqrt(max(0.0, 1.0 - t1 * t1));
+        vec3 T2 = normalize(Tn + normal * 0.25); float t2 = dot(T2, H1); float s2 = sqrt(max(0.0, 1.0 - t2 * t2));
+        vec3 H3 = normalize(rimDir + Vd); float t3 = dot(Tn, H3); float s3 = sqrt(max(0.0, 1.0 - t3 * t3));
+        float lit = smoothstep(-0.3, 0.5, dot(normal, keyDir));
+        outgoingLight += (vec3(0.82, 0.9, 1.0) * pow(s1, 180.0) * 0.12 + vec3(0.3, 0.34, 0.45) * pow(s2, 40.0) * 0.04) * lit + mix(rimCol, vec3(0.6, 0.7, 1.0), 0.5) * pow(s3, 60.0) * 0.10; }
+      #include <opaque_fragment>`);
+    sh.vertexShader = vs; sh.fragmentShader = fs;
+  };
+  mat.customProgramCacheKey = () => JSON.stringify(Object.keys(o).sort()) + (o.sss || '') + (o.rim || '');
+  return mat;
+}
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const canvasTex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/* =================================================================== physics settings (live-tunable) */
+const PHYS = {
+  hair: {stiff: 1, damp: 0.035, intensity: 1},
+  cloth: {stiff: 1, damp: 0.025, intensity: 1},
+  acc: {stiff: 1, damp: 0.03, intensity: 1},
+  body: {stiff: 1, damp: 0.5, intensity: 1},
+  gravity: 1, sensitivity: 1,
+};
+/* =================================================================== load */
+const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
+const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
+(async () => {
+let gltf, HAIRD, SKIRTD;
+try {
+  [gltf, HAIRD, SKIRTD] = await Promise.all([
+    (async () => {
+      const res = await fetch('./assets/nova.glb'); if (!res.ok) throw new Error('model');
+      const total = +res.headers.get('Content-Length') || 15.3e6, rd = res.body.getReader(), parts = []; let got = 0;
+      for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; bar(Math.min(0.99, got / total)); }
+      const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+      return new Promise((res2, rej) => new T.GLTFLoader().parse(all.buffer, './assets/', res2, rej));
+    })(),
+    getJSON('./assets/hair.json'), getJSON('./assets/skirt.json')]);
+} catch (e) { setLoad('Could not load NOVA. Reload to try again.'); console.error(e); return; }
+setLoad('Bringing NOVA to life…');
+await new Promise(r => setTimeout(r, 30));
+const root = gltf.scene; scene.add(root);
+root.updateMatrixWorld(true);
+const NODE = {}; root.traverse(o => { if (o.name) NODE[o.name] = o; });
+const bone = n => NODE[n.replace(/\./g, '')];
+// rest pose bookkeeping: every bone's rest world matrix, its inverse and rest world quaternion
+const REST = new Map();
+root.traverse(o => { if (o.isBone) REST.set(o, {mw: o.matrixWorld.clone(), inv: o.matrixWorld.clone().invert(), q: o.getWorldQuaternion(new T.Quaternion()), lq: o.quaternion.clone(), lp: o.position.clone(), p: o.getWorldPosition(new T.Vector3())}); });
+const DELTA = new Map();
+function delta(b) { let d = DELTA.get(b); if (!d) { d = new T.Matrix4(); DELTA.set(b, d); } return d; }
+function updateDeltas() { for (const [b, r] of REST) delta(b).multiplyMatrices(b.matrixWorld, r.inv); }
+
+/* ---------- materials */
+const meshes = {}; root.traverse(o => { if (o.isMesh) { meshes[o.name] = o; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+function upgrade(mesh, extra = {}, o = {}) {
+  const old = mesh.material;
+  const m = new T.MeshPhysicalMaterial({map: old.map, normalMap: old.normalMap, roughnessMap: old.roughnessMap, metalnessMap: old.metalnessMap, color: old.color, roughness: old.roughness, metalness: old.metalness,
+    emissive: old.emissive, emissiveMap: old.emissiveMap, emissiveIntensity: old.emissiveIntensity, alphaTest: old.alphaTest, transparent: old.transparent, side: old.side, ...extra});
+  if (old.normalMap) m.normalScale.copy(old.normalScale);
+  m.skinning = !!mesh.isSkinnedMesh; m.morphTargets = !!mesh.morphTargetInfluences;
+  mesh.material = enhance(m, o); return m;
+}
+{ const g = meshes.NOVA_Body.geometry, u = g.getAttribute('uv1') || g.getAttribute('uv2'); if (u) g.setAttribute('netuv', u); }
+const skinMat = upgrade(meshes.NOVA_Body, {clearcoat: 0.03, clearcoatRoughness: 0.5, envMapIntensity: 0.55, specularIntensity: 0.6}, {net: true, sss: 0.45, rim: 0.08});
+skinMat.normalScale.set(0.7, 0.7);
+if (meshes.Sleeves) upgrade(meshes.Sleeves, {envMapIntensity: 0.6}, {rim: 0.25});
+const LATEX = {color: C('#060508'), roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.75, specularIntensity: 0.25};
+for (const n of ['Top_CropTurtleneck', 'Skirt']) if (meshes[n]) upgrade(meshes[n], {...LATEX, side: T.FrontSide}, {rim: 0.16});
+if (meshes.Brief) upgrade(meshes.Brief, {color: C('#0a090c'), roughness: 0.45, sheen: 0.3, sheenColor: C('#2a2630')}, {rim: 0.05});
+if (meshes.NOVA_Print) { meshes.NOVA_Print.material.emissiveIntensity = 2.2; meshes.NOVA_Print.castShadow = false; }
+for (const n of ['Belt', 'Sleeve_Straps', 'Thigh_Straps', 'Holster']) if (meshes[n]) upgrade(meshes[n], {clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 1.1}, {rim: 0.22});
+for (const n of ['Boots', 'Boot_Upper_L', 'Boot_Upper_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35, envMapIntensity: 1.0}, {rim: 0.2});
+for (const n of ['Boot_ToeCap_L', 'Boot_ToeCap_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.4}, {rim: 0.2});
+for (const n of ['Boot_Sole_L', 'Boot_Sole_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.85, envMapIntensity: 0.4}, {rim: 0.08});
+for (const n of ['Boot_Laces_L', 'Boot_Laces_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.8, envMapIntensity: 0.3}, {rim: 0.1});
+if (meshes.Hair_Cap) upgrade(meshes.Hair_Cap, {color: C('#0e0c12'), roughness: 0.55, envMapIntensity: 0.2}, {rim: 0.04, rimColor: C('#9fb8ff')});
+if (meshes.Eyes) upgrade(meshes.Eyes, {roughness: 0.3, emissive: new T.Color(1, 1, 1), emissiveMap: meshes.Eyes.material.map, emissiveIntensity: 0.12}, {rim: 0.1});
+if (meshes.Cornea) { meshes.Cornea.material = new T.MeshPhysicalMaterial({color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2, depthWrite: false}); meshes.Cornea.castShadow = false; meshes.Cornea.renderOrder = 2; }
+if (meshes.Eyelashes) { const m = meshes.Eyelashes.material; m.alphaTest = 0.4; m.transparent = false; m.side = T.DoubleSide; meshes.Eyelashes.castShadow = false; }
+for (const n of ['Teeth_Upper', 'Teeth_Lower']) if (meshes[n]) { upgrade(meshes[n], {color: C('#e8dfcc'), roughness: 0.34, clearcoat: 0.15, clearcoatRoughness: 0.25, envMapIntensity: 0.25, specularIntensity: 0.4}, {rim: 0}); meshes[n].castShadow = false; }
+for (const n of ['Gums_Upper', 'Gums_Lower', 'Tongue']) if (meshes[n]) { upgrade(meshes[n], {roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2}, {rim: 0.05, sss: 0.4}); meshes[n].castShadow = false; }
+for (const n of ['Boot_Welt_L', 'Boot_Welt_R']) if (meshes[n]) meshes[n].material = new T.MeshBasicMaterial({color: C('#ff4fc0').multiplyScalar(2), toneMapped: false});
+// hair, skirt, waist chains and the ID tag all come from nova.glb (one source of truth); their bones are driven by spring chains below
+const metalMat = () => new T.MeshPhysicalMaterial({color: C('#ece8f6'), metalness: 1, roughness: 0.18, envMapIntensity: 1.5});
+if (meshes.Hair_Strands) {
+  const hm = meshes.Hair_Strands, om = hm.material, map = om.map || (() => { const t = TL.load('./assets/hair_card.png'); t.colorSpace = T.SRGBColorSpace; t.flipY = false; return t; })();
+  hm.material = enhance(new T.MeshStandardMaterial({map, color: C('#0b0a0d'), alphaTest: 0.42, side: T.DoubleSide, roughness: 0.38, metalness: 0, envMapIntensity: 0.2}), {rim: 0.03, rimColor: C('#bcd0ff')});
+  if ('alphaToCoverage' in hm.material) hm.material.alphaToCoverage = true;
+  hm.customDepthMaterial = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking, map, alphaTest: 0.42});
+}
+root.traverse(o => { if (!o.isMesh) return; const mn = o.material && o.material.name;
+  if (o.name.startsWith('Waist_Chains') || o.name.startsWith('Boot_Eyelets') || o.name.startsWith('Strap_Buckle') || mn === 'Metal_Chrome') o.material = metalMat();
+  if (mn === 'Tag_Neon') { o.material.emissiveIntensity = 1.6; o.material.toneMapped = true; } });
+const phones = NODE.Headphones; if (phones) { phones.visible = false; phones.traverse(o => { if (o.isMesh && o.material.emissive && o.material.emissive.r > 0.5) o.material = new T.MeshBasicMaterial({color: C('#ff4fc0').multiplyScalar(2.2), toneMapped: false}); }); }
+root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (o.isSkinnedMesh) m.skinning = true; if (o.morphTargetInfluences) m.morphTargets = true; } } });
+// morph targets
+const MORPH = [meshes.NOVA_Body, meshes.Eyelashes, meshes.Teeth_Lower, meshes.Gums_Lower, meshes.Tongue].filter(Boolean);
+const ARKIT = {smile: ['mouthSmileLeft', 'mouthSmileRight'], squint: ['cheekSquintLeft', 'cheekSquintRight'], kiss: ['mouthFunnel'], browUp: ['browInnerUp'], blinkL: ['eyeBlinkLeft'], blinkR: ['eyeBlinkRight']};
+function setFace(name, w) { const a = ARKIT[name]; if (a) for (const n of a) setMorph(n, w); else setMorph(name, w); }
+function setMorph(name, w) { for (const m of MORPH) { const i = m.morphTargetDictionary && m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = w; } }
+
+/* ---------- 4K textures on demand */
+const TL = new T.TextureLoader(); let has4k = false;
+function load4k() {
+  if (has4k) return; has4k = true;
+  const swap = (prop, file, srgb) => TL.load('tex4k/' + file, t => { t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); skinMat[prop] = t; if (prop === 'roughnessMap') skinMat.metalnessMap = t; skinMat.needsUpdate = true; });
+  swap('map', 'skin_albedo.jpg', true); swap('normalMap', 'skin_normal.jpg', false); swap('roughnessMap', 'skin_orm.jpg', false);
+}
+
+/* ---------- surface helper (rest pose raycast) */
+const ray = new T.Raycaster();
+function surfacePoint(mesh, origin, dir) {
+  ray.set(origin, dir.clone().normalize()); ray.far = 1;
+  const g = mesh.geometry; const tmp = new T.Mesh(g, new T.MeshBasicMaterial({side: T.DoubleSide})); tmp.matrixWorld.copy(mesh.matrixWorld);
+  const hit = ray.intersectObject(tmp, false)[0]; if (!hit) return null;
+  return {p: hit.point, n: hit.face.normal.clone().transformDirection(mesh.matrixWorld)};
+}
+function attachRest(obj, b, worldPos, worldQuat) {   // add an object at a rest-pose world transform to a bone
+  const r = REST.get(b); _m.compose(worldPos, worldQuat || new T.Quaternion(), V3(1, 1, 1)); _m.premultiply(r.inv);
+  _m.decompose(obj.position, obj.quaternion, obj.scale); b.add(obj); obj.castShadow = true; return obj;
+}
+const neonPink = new T.MeshBasicMaterial({color: C('#ff4fc0').multiplyScalar(2.2), toneMapped: false});
+const metal = new T.MeshPhysicalMaterial({color: C('#ece8f6'), metalness: 1, roughness: 0.18, envMapIntensity: 1.5});
+const laceMat = new T.MeshStandardMaterial({color: C('#1c1822'), roughness: 0.6});
+function textCanvas(txt, w, h, size, color, glow) {
+  const c = mkCanvas(w, h), g = c.getContext('2d'); g.font = '600 ' + size + 'px Orbitron, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = glow; g.shadowBlur = size * 0.35; g.fillStyle = color; g.fillText(txt, w / 2, h / 2); g.shadowBlur = 0; g.fillText(txt, w / 2, h / 2); return c;
+}
+function tagCanvas() {
+  const c = mkCanvas(256, 400), g = c.getContext('2d');
+  g.fillStyle = '#120a22'; g.fillRect(0, 0, 256, 400); g.strokeStyle = '#ff4fb8'; g.lineWidth = 12; g.strokeRect(10, 10, 236, 380);
+  g.fillStyle = '#ff4fb8'; g.beginPath(); g.moveTo(128, 60); g.lineTo(186, 160); g.lineTo(70, 160); g.closePath(); g.fill();
+  g.fillStyle = '#120a22'; g.beginPath(); g.moveTo(128, 100); g.lineTo(154, 145); g.lineTo(102, 145); g.closePath(); g.fill();
+  g.fillStyle = '#7ef0ff'; g.font = '800 56px Orbitron, sans-serif'; g.textAlign = 'center'; g.fillText('NOVA', 128, 250); g.fillText('AI', 128, 320);
+  g.fillStyle = '#ff4fb8'; g.beginPath(); g.arc(128, 36, 12, 0, Math.PI * 2); g.fill(); return c;
+}
+const FRONT = V3(0, 0, -1);
+// chest print, collar logo, sleeve patch, boot laces
+{
+  const top = meshes.Top_CropTurtleneck;
+  const sl = meshes.Sleeves;
+  if (sl) {
+    const ua = bone('upperarm02.L'), r = REST.get(ua), pa = r.p.clone(), la = REST.get(bone('lowerarm01.L')).p;
+    const mid = pa.clone().lerp(la, 0.3); const out = V3(1, 0, 0);
+    const hit = surfacePoint(sl, mid.clone().add(out.clone().multiplyScalar(0.3)), out.clone().negate());
+    if (hit) {
+      const patch = new T.Mesh(new T.PlaneGeometry(0.03, 0.048), new T.MeshStandardMaterial({map: canvasTex(tagCanvas()), roughness: 0.6, emissive: new T.Color(1, 1, 1), emissiveIntensity: 0.3}));
+      patch.material.emissiveMap = patch.material.map;
+      const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(V3(), hit.n.clone().negate(), V3(0, 1, 0)));
+      attachRest(patch, ua, hit.p.clone().addScaledVector(hit.n, 0.002), q);
+    }
+  }
+}
+
+/* =================================================================== colliders (from hair.json, rest-world) */
+class Ell {
+  constructor(b, c, r) { this.b = b; this.c = V3(...c); this.r = V3(...r); this.inv = new T.Matrix4(); }
+  update() { this.D = delta(this.b); this.inv.copy(this.D).invert(); }
+  push(P, i) {
+    _v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(this.inv).sub(this.c);
+    const r = this.r, ux = _v.x / r.x, uy = _v.y / r.y, uz = _v.z / r.z, l = Math.sqrt(ux * ux + uy * uy + uz * uz);
+    if (l >= 1 || l < 1e-6) return;
+    _v.set(ux / l * r.x, uy / l * r.y, uz / l * r.z).add(this.c).applyMatrix4(this.D); P[i] = _v.x; P[i + 1] = _v.y; P[i + 2] = _v.z;
+  }
+}
+class Cap {
+  constructor(bA, a, bB, b, r) { this.A = bA; this.B = bB; this.a0 = V3(...a); this.b0 = V3(...b); this.r = r; this.a = V3(); this.b = V3(); this.ab = V3(); this.l2 = 1; }
+  update() { this.a.copy(this.a0).applyMatrix4(delta(this.A)); this.b.copy(this.b0).applyMatrix4(delta(this.B)); this.ab.subVectors(this.b, this.a); this.l2 = Math.max(1e-8, this.ab.lengthSq()); }
+  push(P, i) {
+    const ax = P[i] - this.a.x, ay = P[i + 1] - this.a.y, az = P[i + 2] - this.a.z;
+    const t = clamp((ax * this.ab.x + ay * this.ab.y + az * this.ab.z) / this.l2, 0, 1);
+    const dx = ax - this.ab.x * t, dy = ay - this.ab.y * t, dz = az - this.ab.z * t, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d >= this.r || d < 1e-7) return;
+    const k = this.r / d; P[i] = this.a.x + this.ab.x * t + dx * k; P[i + 1] = this.a.y + this.ab.y * t + dy * k; P[i + 2] = this.a.z + this.ab.z * t + dz * k;
+  }
+}
+const HAIR_COL = HAIRD.colliders.map(c => c.t === 'ell' ? new Ell(bone(c.bone), c.c, c.r) : new Cap(bone(c.bone), c.a, bone(c.boneB || c.bone), c.b, c.r));
+const LEGCOL = [];
+for (const n of ['L', 'R']) {
+  const h = REST.get(bone('upperleg02.' + n)).p, k = REST.get(bone('lowerleg01.' + n)).p;
+  LEGCOL.push(new Cap(bone('upperleg02.' + n), h.toArray(), bone('lowerleg01.' + n), k.toArray(), 0.098));
+  const w = REST.get(bone('wrist.' + n)).p, e = REST.get(bone('lowerarm01.' + n)).p, tip = w.clone().add(w.clone().sub(e).setLength(0.15));
+  LEGCOL.push(new Cap(bone('wrist.' + n), w.toArray(), bone('wrist.' + n), tip.toArray(), 0.042));
+  LEGCOL.push(new Cap(bone('lowerarm01.' + n), e.toArray(), bone('wrist.' + n), w.toArray(), 0.055));
+}
+const HIPS = bone('root');
+const hipC = REST.get(HIPS).p;
+LEGCOL.push(new Ell(HIPS, [0, SKIRTD.y0 - 0.09, SKIRTD.axisZ], [0.195, 0.135, 0.155]));
+// slimmer colliders for the skirt hem and waist chains: their rest shapes already sit outside the body,
+// so these only stop them swinging into the thighs and hips
+const SOFTCOL = [];
+for (const n of ['L', 'R']) { const h = REST.get(bone('upperleg02.' + n)).p, k = REST.get(bone('lowerleg01.' + n)).p; SOFTCOL.push(new Cap(bone('upperleg02.' + n), h.toArray(), bone('lowerleg01.' + n), k.toArray(), 0.072)); }
+SOFTCOL.push(new Ell(HIPS, [0, SKIRTD.y0 - 0.09, SKIRTD.axisZ], [0.165, 0.11, 0.13]));
+const ALLCOL = [...HAIR_COL, ...LEGCOL, ...SOFTCOL];
+
+/* =================================================================== spring-bone chains (hair, skirt hem, waist chains, ID tag) */
+// Each chain follows the bones exported from Blender. A Verlet particle sits at every bone tip; it keeps momentum,
+// is pulled back toward the animated pose, keeps its bone length and is pushed out of the body colliders. The bone is
+// then rotated to point at its particle, so the skinned meshes from nova.glb move exactly as rigged.
+const HEAD = bone('head');
+const _a = V3(), _b = V3(), _qa = new T.Quaternion(), _qb = new T.Quaternion(), _tmp = new Float32Array(3);
+class SpringChain {
+  constructor(bones, group, cols, tipLen) {
+    this.bones = bones; this.g = group; this.cols = cols;
+    this.restQ = bones.map(b => b.quaternion.clone());
+    this.tail = bones.map((b, i) => bones[i + 1] ? bones[i + 1].position.clone() : V3(0, tipLen || bones[i].position.length() || 0.05, 0));
+    this.len = this.tail.map(v => v.length());
+    this.cur = bones.map(() => V3()); this.prev = bones.map(() => V3()); this.init = false;
+  }
+  update(dt) {
+    const G = PHYS[this.g], drag = clamp(G.damp * 4, 0.01, 0.9), k = clamp(G.stiff * (this.g === 'cloth' ? 0.22 : 0.12) / Math.max(0.2, G.intensity), 0.004, 0.6);
+    const maxA = ({hair: 55, cloth: 26, acc: 80}[this.g] || 45) * Math.PI / 180 * Math.min(1.6, Math.max(0.3, G.intensity));
+    const grav = 9.8 * PHYS.gravity * dt * dt * (this.g === 'acc' ? 1.0 : 0.6);
+    for (let i = 0; i < this.bones.length; i++) {
+      const b = this.bones[i]; b.quaternion.copy(this.restQ[i]); b.updateWorldMatrix(false, false);
+      const head = _a.setFromMatrixPosition(b.matrixWorld), anim = _b.copy(this.tail[i]).applyMatrix4(b.matrixWorld);
+      const c = this.cur[i], p = this.prev[i];
+      if (!this.init) { c.copy(anim); p.copy(anim); continue; }
+      const nx = c.x + (c.x - p.x) * (1 - drag) + (anim.x - c.x) * k;
+      const ny = c.y + (c.y - p.y) * (1 - drag) + (anim.y - c.y) * k - grav;
+      const nz = c.z + (c.z - p.z) * (1 - drag) + (anim.z - c.z) * k;
+      p.copy(c); c.set(nx, ny, nz);
+      for (let it = 0; it < 2; it++) {
+        c.sub(head).setLength(this.len[i]).add(head);
+        _tmp[0] = c.x; _tmp[1] = c.y; _tmp[2] = c.z; for (const col of this.cols) col.push(_tmp, 0); c.set(_tmp[0], _tmp[1], _tmp[2]);
+      }
+      c.sub(head).setLength(this.len[i]).add(head);
+      // keep each bone inside a cone around its animated direction (no inside-out skirts or tangled hair)
+      { const ad = V3().subVectors(anim, head).normalize(), cd = V3().subVectors(c, head).normalize(), ang = ad.angleTo(cd);
+        if (ang > maxA) { _qa.setFromUnitVectors(ad, cd); _qa.slerp(new T.Quaternion(), 1 - maxA / ang); c.copy(head).addScaledVector(ad.applyQuaternion(_qa), this.len[i]); } }
+      // rotate the bone from its animated direction to the simulated one
+      const from = anim.sub(head).normalize(), to = V3().subVectors(c, head).normalize();
+      _qa.setFromUnitVectors(from, to);
+      b.getWorldQuaternion(_qb); _qa.multiply(_qb);
+      b.parent.getWorldQuaternion(_qb); b.quaternion.copy(_qb.invert().multiply(_qa));
+      b.updateWorldMatrix(false, false);
+    }
+    if (!this.init) this.init = true;
+  }
+  reset() { this.init = false; }
+}
+const chainOf = (prefix) => { const out = []; for (let k = 0; k < 9; k++) { const b = bone(prefix + k); if (!b) break; out.push(b); } return out; };
+const CHAINS = [];
+const HAIR_CHAIN_COL = HAIR_COL;
+for (const r of ['hair_front_', 'hair_side_', 'hair_back_']) for (let i = 1; i <= 12; i++) { const bs = chainOf(r + String(i).padStart(2, '0') + '_'); if (bs.length) CHAINS.push(new SpringChain(bs, 'hair', HAIR_CHAIN_COL)); }
+for (let i = 1; i <= 12; i++) { const bs = chainOf('skirt_' + String(i).padStart(2, '0') + '_'); if (bs.length) CHAINS.push(new SpringChain(bs, 'cloth', SOFTCOL)); }
+for (let i = 1; i <= 3; i++) { const bs = []; for (let k = 1; k <= 3; k++) { const b = bone(`chain_0${i}_0${k}`); if (b) bs.push(b); } if (i === 3 && bone('tag_01')) bs.push(bone('tag_01'));
+  if (bs.length) CHAINS.push(new SpringChain(bs, 'acc', SOFTCOL, 0.05)); }
+function stepSprings(dt) { const sub = 2; for (let s = 0; s < sub; s++) for (const c of CHAINS) c.update(dt / sub); }
+
+/* =================================================================== necklace (generic Verlet) */
+class Verlet {
+  constructor(n) { this.n = n; this.P = new Float32Array(n * 3); this.O = new Float32Array(n * 3); this.W = new Float32Array(n).fill(1); this.c = []; this.rest = null; this.k = null; this.pins = []; }
+  con(a, b, l) { this.c.push(a, b, l ?? Math.hypot(this.P[a * 3] - this.P[b * 3], this.P[a * 3 + 1] - this.P[b * 3 + 1], this.P[a * 3 + 2] - this.P[b * 3 + 2])); }
+  pin(i, b, world) { this.W[i] = 0; this.pins.push([i, b, world.clone()]); }
+  init() { this.O.set(this.P); this.cc = Float32Array.from(this.c); }
+  step(dt, damp, cols, iters, extra) {
+    const P = this.P, O = this.O, W = this.W, g = -9.8 * PHYS.gravity * dt * dt, ks = this.ks ? this.ks() : 1;
+    for (const [i, b, w] of this.pins) { _v.copy(w).applyMatrix4(delta(b)); P[i * 3] = _v.x; P[i * 3 + 1] = _v.y; P[i * 3 + 2] = _v.z; }
+    for (let i = 0; i < this.n; i++) {
+      if (!W[i]) continue; const j = i * 3;
+      const vx = (P[j] - O[j]) * damp, vy = (P[j + 1] - O[j + 1]) * damp, vz = (P[j + 2] - O[j + 2]) * damp;
+      O[j] = P[j]; O[j + 1] = P[j + 1]; O[j + 2] = P[j + 2]; P[j] += vx; P[j + 1] += vy + g; P[j + 2] += vz;
+    }
+    if (this.rest) { const D = delta(this.restBone); for (let i = 0; i < this.n; i++) { if (!W[i]) continue; const j = i * 3, k = Math.min(0.9, this.k[i] * ks); _v.fromArray(this.rest, j).applyMatrix4(D); P[j] += (_v.x - P[j]) * k; P[j + 1] += (_v.y - P[j + 1]) * k; P[j + 2] += (_v.z - P[j + 2]) * k; } }
+    const cc = this.cc;
+    for (let it = 0; it < iters; it++) {
+      for (let q = 0; q < cc.length; q += 3) {
+        const a = cc[q] * 3, b = cc[q + 1] * 3, wa = W[cc[q]], wb = W[cc[q + 1]], ws = wa + wb; if (!ws) continue;
+        const dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, f = (d - cc[q + 2]) / (d * ws);
+        P[a] += dx * f * wa; P[a + 1] += dy * f * wa; P[a + 2] += dz * f * wa; P[b] -= dx * f * wb; P[b + 1] -= dy * f * wb; P[b + 2] -= dz * f * wb;
+      }
+      for (let i = 0; i < this.n; i++) { if (!W[i]) continue; const j = i * 3; for (const c of cols) c.push(P, j); if (extra) extra(P, j); if (P[j + 1] < 0.006) P[j + 1] = 0.006; }
+    }
+  }
+}
+const LINK = 0.0105;
+const XA = V3(1, 0, 0), _s1 = V3(1, 1, 1);
+function updateLinks() {}
+
+/* =================================================================== arms: two-bone IK in the rest frame */
+const ARM = {};
+for (const n of ['L', 'R']) {
+  const U = bone('upperarm01.' + n), U2 = bone('upperarm02.' + n), F = bone('lowerarm01.' + n), Wr = bone('wrist.' + n);
+  const S = REST.get(U).p.clone(), E = REST.get(F).p.clone(), W = REST.get(Wr).p.clone();
+  const restU = E.clone().sub(S).normalize(), restF = W.clone().sub(E).normalize();
+  const y0 = restF.clone().negate(), x0 = V3(1, 0, 0).addScaledVector(y0, -y0.x).normalize(), z0 = V3().crossVectors(x0, y0);
+  const q0 = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x0, y0, z0));
+  ARM[n] = {U, U2, F, S, a: E.distanceTo(S), b: W.distanceTo(E), restU, q0i: q0.clone().invert(),
+    Pq: REST.get(U.parent).q.clone(), Uq: REST.get(U).q.clone(), U2q: REST.get(U2).q.clone(), Fq: REST.get(F).q.clone(),
+    cu: REST.get(U).lq.clone(), cf: REST.get(F).lq.clone(), tu: new T.Quaternion(), tf: new T.Quaternion(), restF,
+    Tw: bone('forearm_twist.' + n), twLq: bone('forearm_twist.' + n) ? REST.get(bone('forearm_twist.' + n)).lq.clone() : null, twA: 0, twT: 0};
+}
+const HANDPOSE = {curl: 1, wrist: 0.12, palmTwist: 0, pron: 2.2, dev: -0.4};
+const HAND = {};
+for (const n of ['L', 'R']) {
+  const fingers = [];
+  for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) { const b = bone(`finger${f}-${k}.${n}`); if (!b) continue;
+    const base = f === 1 ? [0.10, 0.18, 0.15][k - 1] : [0.16, 0.32, 0.22][k - 1] * (1 + (f - 2) * 0.12);
+    fingers.push({b, lq: REST.get(b).lq.clone(), curl: base}); }
+  const w = bone('wrist.' + n); HAND[n] = {fingers, wrist: w, wristLq: w ? REST.get(w).lq.clone() : null};
+}
+function solveArm(n, t) {
+  const A = ARM[n], S = A.S, a = A.a, b = A.b;
+  const tw = V3(...t.w), d0 = tw.clone().sub(S), d = clamp(d0.length(), 0.06, a + b - 0.003), u = d0.normalize();
+  const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  const pv = V3(...t.pole).sub(S); pv.addScaledVector(u, -pv.dot(u)).normalize();
+  const E = S.clone().addScaledVector(u, a * cosA).addScaledVector(pv, a * sinA), Wp = S.clone().addScaledVector(u, d);
+  const sg_ = n === 'R' ? -1 : 1, dirU = E.clone().sub(S).normalize();
+  // natural palm-in hang: the pronation is shared by the shoulder roll (40 %), the forearm (30 %) and forearm_twist (30 %)
+  const Du = new T.Quaternion().setFromAxisAngle(dirU, sg_ * HANDPOSE.pron * 0.4).multiply(new T.Quaternion().setFromUnitVectors(A.restU, dirU));
+  const y = Wp.clone().sub(E).normalize().negate(), palm = V3(...t.palm).multiplyScalar(n === 'R' ? 1 : -1);
+  palm.addScaledVector(y, -palm.dot(y)).normalize().applyAxisAngle(y, (n === 'R' ? -1 : 1) * HANDPOSE.palmTwist);
+  const x = palm, z = V3().crossVectors(x, y);
+  const Dfull = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)).multiply(A.q0i);
+  // split the forearm rotation into swing (elbow) and twist (pronation/supination): 45 % at the elbow bone,
+  // 55 % on forearm_twist, clamped to ±85° so the wrist can never candy-wrap or flip backwards
+  const dirF = y.clone().negate(), Dsw = new T.Quaternion().setFromUnitVectors(A.restF.clone().applyQuaternion(Du), dirF).multiply(Du);
+  const qt = Dfull.clone().multiply(Dsw.clone().invert()); let ang = 2 * Math.atan2(qt.x * dirF.x + qt.y * dirF.y + qt.z * dirF.z, qt.w);
+  ang = Math.atan2(Math.sin(ang), Math.cos(ang)); ang = clamp(ang, -1.48, 1.48);
+  const Df = new T.Quaternion().setFromAxisAngle(dirF, ang * 0.45 + sg_ * HANDPOSE.pron * 0.3).multiply(Dsw); A.twT = ang * 0.55 + sg_ * HANDPOSE.pron * 0.3;
+  // local = parentRest⁻¹ · D · boneRest  (chest motion cancels out)
+  A.tu.copy(A.Pq).invert().multiply(Du).multiply(A.Uq);
+  A.tf.copy(A.U2q).invert().multiply(Du.clone().invert()).multiply(Df).multiply(A.Fq);
+}
+// targets in rest-world coordinates (metres; x = her left, y up, z forward)
+const SH = {L: ARM.L.S, R: ARM.R.S};
+const rel = (n, x, y, z) => { const s = SH[n]; return [s.x + x, s.y + y, s.z + z]; };
+const RELAX = n => ({w: rel(n, (n === 'L' ? 1 : -1) * 0.07, -0.5, 0.04), pole: rel(n, (n === 'L' ? 1 : -1) * 0.3, -0.2, -0.4), palm: [n === 'L' ? -1 : 1, 0, 0.25]});
+const sg = n => n === 'L' ? 1 : -1;
+const POSES = {
+  idle: {spine: [0, 0, 0], chest: [0.01, 0, 0], head: [0, 0, 0], face: {smile: 0.3}, R: RELAX('R'), L: RELAX('L')},
+  speak: {spine: [0, 0.04, 0], chest: [0.02, 0.05, 0.02], head: [-0.04, 0, 0.07], face: {talk: 1, smile: 0.6},
+    R: {w: rel('R', -0.1, -0.44, 0.16), pole: rel('R', -0.4, -0.2, -0.3), palm: [0.6, 0.2, 0.8]}, L: RELAX('L')},
+  think: {spine: [0, 0.07, 0.03], chest: [-0.03, 0.06, 0.03], head: [-0.28, 0.12, -0.1], face: {smile: 0.18, kiss: 0.25, browUp: 0.35, lookUp: 1},
+    R: {w: rel('R', 0.06, 0.1, 0.02), pole: rel('R', -0.4, 0.25, 0.15), palm: [1, -0.4, 0.1]}, L: RELAX('L')},
+  listen: {spine: [0.06, 0, 0], chest: [0.06, 0, 0], head: [0.06, 0, 0.07], face: {smile: 0.8, jaw: 0.25, squint: 0.3}, phones: 1,
+    R: {w: rel('R', 0.035, 0.035, 0.02), pole: rel('R', -0.35, -0.12, 0.3), palm: [1, 0, 0.1]}, L: {w: rel('L', -0.035, 0.035, 0.02), pole: rel('L', 0.35, -0.12, 0.3), palm: [-1, 0, 0.1]}},
+  bye: {spine: [0.04, -0.06, 0], chest: [0.04, -0.08, 0], head: [0, -0.08, 0.12], face: {smile: 1, jaw: 0.35, squint: 0.35}, wave: 1,
+    R: {w: rel('R', -0.04, 0.06, 0.3), pole: rel('R', -0.3, -0.35, 0.05), palm: [0, 0.1, 1]}, L: RELAX('L')},
+  twirl: {spine: [0, 0, 0], chest: [0, 0, 0], head: [-0.05, 0, 0], face: {smile: 1, jaw: 0.3, squint: 0.4},
+    R: {w: rel('R', -0.3, -0.3, 0.05), pole: rel('R', -0.2, -0.45, -0.3), palm: [0.2, -1, 0.2]}, L: {w: rel('L', 0.3, -0.3, 0.05), pole: rel('L', 0.2, -0.45, -0.3), palm: [-0.2, -1, 0.2]}},
+};
+// facial expressions as blends of the 12 morph targets (ARKit-style building blocks)
+const EXPRS = {
+  idle:   {smile: 0.22, squint: 0.05},
+  best:   {smile: 1.0, upperLipUp: 0.55, squint: 0.55, jawOpen: 0.13, browUp: 0.12, mouthWide: 0.15},
+  speak:  {smile: 0.55, talk: 1},
+  think:  {smile: 0.06, browDown: 0.35, browUp: 0.15, kiss: 0.28, lookUp: 1},
+  flirty: {smile: 0.62, squint: 0.42, browUp: 0.18, jawOpen: 0.03, mouthWide: 0.05, smirk: 0.15},
+  happy:  {smile: 1.0, upperLipUp: 0.55, squint: 0.5, jawOpen: 0.14, browUp: 0.15, mouthWide: 0.15},
+  sad:    {smile: 0.0, browUp: 0.75, browDown: 0.0, lids: 0.18, lookDown: 1, kiss: 0.08},
+  seduced:{smile: 0.32, smirk: 0.3, squint: 0.2, lids: 0.38, browUp: 0.05, jawOpen: 0.04},
+};
+const POSE_EXPR = {idle: 'idle', speak: 'speak', think: 'think', listen: 'best', bye: 'best', twirl: 'best'};
+const EXPRESSION = {preset: 'flirty', blink: true, saccades: true, breathing: 1};
+// mood modes: expression preset, posture offsets (x = nod, y = turn, z = tilt), light tint and voice
+const MOODS = {
+  flirty:  {expr: 'flirty',  pose: {spine: [0, 0.03, 0.02], chest: [0, 0.04, 0.02], head: [-0.02, 0.1, 0.14]}, key: '#ffe6f0', rimP: 2.6, rimC: 1.2, pitch: 1.15, rate: 1.02},
+  sad:     {expr: 'sad',     pose: {spine: [0.05, 0, 0], chest: [0.08, 0, 0], head: [0.2, -0.06, -0.04]},   key: '#cfd8ff', rimP: 0.8, rimC: 2.2, pitch: 0.9, rate: 0.86},
+  happy:   {expr: 'happy',   pose: {spine: [-0.02, 0, 0], chest: [-0.04, 0, 0], head: [-0.06, 0, 0.04]},  key: '#fff4e6', rimP: 2.2, rimC: 1.8, pitch: 1.22, rate: 1.1},
+  seduced: {expr: 'seduced', pose: {spine: [0, -0.04, -0.02], chest: [0.02, -0.05, -0.02], head: [0.05, -0.08, -0.12]}, key: '#ffd9c8', rimP: 3.0, rimC: 0.6, pitch: 0.96, rate: 0.9},
+};
+const MOOD = {name: 'flirty'};
+let poseName = 'idle', pose = POSES.idle, twirlT = -1, prevPose = 'speak';
+function setPose(name) {
+  if (name === 'twirl') { if (twirlT < 0) { prevPose = poseName === 'twirl' ? prevPose : poseName; twirlT = 0; poseName = 'twirl'; pose = POSES.twirl; } }
+  else { poseName = name; pose = POSES[name]; twirlT = -1; }
+  document.querySelectorAll('#poses [data-pose]').forEach(b => b.classList.toggle('on', b.dataset.pose === poseName));
+}
+for (const n of ['L', 'R']) { solveArm(n, pose[n]); ARM[n].cu.copy(ARM[n].tu); ARM[n].cf.copy(ARM[n].tf); }
+// world-axis rotations for spine / neck / head / hips (keeps the rest orientation of each bone)
+const EUL = new T.Euler(), QD = new T.Quaternion(), QP = new T.Quaternion();
+function worldRotate(b, ex, ey, ez) {
+  const r = REST.get(b); EUL.set(ex, ey, ez, 'YXZ'); QD.setFromEuler(EUL);
+  b.parent.getWorldQuaternion(QP);
+  // keep the bone's own rest offset relative to its (moving) parent, then add the extra world rotation
+  const curWorldNoExtra = QP.clone().multiply(r.lq);
+  b.quaternion.copy(QP.clone().invert().multiply(QD).multiply(curWorldNoExtra));
+}
+// gaze: eyes (fast) and head (slower) follow the mouse pointer; after 4 s without movement she looks back at the camera
+const GAZE = {ndc: new T.Vector2(), t: -99, focus: null, focusT: -99};
+const _ray = new T.Raycaster();
+function gazePoint() {
+  const now = performance.now() / 1000;
+  if (GAZE.focus && now - GAZE.focusT < 1.6) return GAZE.focus.clone();
+  if (now - GAZE.t > 4) return camera.position.clone();
+  _ray.setFromCamera(GAZE.ndc, camera);
+  const head = V3().setFromMatrixPosition(BHD.matrixWorld), d = camera.position.distanceTo(head);
+  return _ray.ray.origin.clone().addScaledVector(_ray.ray.direction, d * 0.55);
+}
+const BSP = bone('spine03'), BCH = bone('spine01'), BNK = bone('neck01'), BHD = bone('head');
+const EYE = {L: bone('eye.L'), R: bone('eye.R')};
+const THIGH = {L: bone('upperleg01.L'), R: bone('upperleg01.R')};
+const cur = {spine: V3(), chest: V3(), head: V3(), look: V3()};
+let phonesS = 0;
+const face = {blink: 0, blinkPh: -1, blinkT: 2, talk: 0, talkT: 0, talkTarget: 0, smile: 0.5, jaw: 0, squint: 0, kiss: 0, browUp: 0, eyeX: 0, eyeY: 0};
+function W_s(k) { const a = Math.min(1, k * 2); face.w.smile = Math.max(face.w.smile || 0, 0.8 * a); face.w.squint = Math.max(face.w.squint || 0, 0.35 * a); }
+function animate(t, dt) {
+  const k = 1 - Math.exp(-dt * 6);
+  const MO = MOODS[MOOD.name].pose;
+  for (const p of ['spine', 'chest', 'head']) cur[p].lerp(V3(...pose[p]).add(V3(...MO[p])), k);
+  // head follows the camera a little (only when the camera is in front)
+  const hw = root.localToWorld(REST.get(BHD).p.clone()), cl = gazePoint().sub(hw).applyQuaternion(root.quaternion.clone().invert());
+  let yaw = 0, pitch = 0;
+  if (cl.z > 0.2 && poseName !== 'think' && poseName !== 'twirl') { yaw = clamp(Math.atan2(cl.x, cl.z) * 0.45, -0.45, 0.45); pitch = clamp(-Math.atan2(cl.y, Math.hypot(cl.x, cl.z)) * 0.3, -0.2, 0.2); }
+  cur.look.lerp(V3(pitch, yaw, 0), Math.min(1, dt * 2.2));   // head: slower, softer than the eyes
+  const br = Math.sin(t * 1.7) * EXPRESSION.breathing, sway = Math.sin(t * 0.8);
+  // hips sway with feet planted
+  const hr = REST.get(HIPS); EUL.set(0, sway * 0.04, sway * 0.022, 'YXZ'); HIPS.quaternion.copy(hr.lq).premultiply(QD.setFromEuler(EUL));
+  HIPS.position.copy(hr.lp); HIPS.position.x += sway * 0.01;
+  root.updateMatrixWorld(true);
+  for (const n of ['L', 'R']) { const r = REST.get(THIGH[n]); EUL.set(0, -sway * 0.04, -sway * 0.022, 'YXZ'); THIGH[n].quaternion.copy(r.lq); THIGH[n].updateMatrixWorld(); worldRotate(THIGH[n], 0, -sway * 0.04, -sway * 0.022 * 0); }
+  worldRotate(BSP, cur.spine.x + br * 0.006, cur.spine.y, cur.spine.z); BSP.updateMatrixWorld(true);
+  worldRotate(BCH, cur.chest.x - br * 0.01, cur.chest.y, cur.chest.z); BCH.updateMatrixWorld(true);
+  worldRotate(BNK, cur.head.x * 0.35 + cur.look.x * 0.4, cur.head.y * 0.35 + cur.look.y * 0.4, cur.head.z * 0.3); BNK.updateMatrixWorld(true);
+  worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + Math.sin(t * 0.9) * 0.012, cur.head.y * 0.65 + cur.look.y * 0.6 + Math.sin(t * 0.6) * 0.025, cur.head.z * 0.7); BHD.updateMatrixWorld(true);
+  // arms
+  for (const n of ['L', 'R']) {
+    let tg = pose[n];
+    if (pose.wave && n === 'R') tg = {...tg, w: [tg.w[0] + Math.sin(t * 8) * 0.05, tg.w[1] + Math.abs(Math.cos(t * 8)) * 0.01, tg.w[2]]};
+    if (poseName === 'speak' && n === 'R') tg = {...tg, w: [tg.w[0] + Math.sin(t * 2.3) * 0.02, tg.w[1] + Math.sin(t * 3.1) * 0.025, tg.w[2]]};
+    solveArm(n, tg); const A = ARM[n]; A.cu.slerp(A.tu, k); A.cf.slerp(A.tf, k);
+    A.U.quaternion.copy(A.cu); A.F.quaternion.copy(A.cf);
+    A.twA += (A.twT - A.twA) * k; if (A.Tw) A.Tw.quaternion.copy(A.twLq).multiply(_q2.setFromAxisAngle(V3(0, 1, 0), A.twA));
+    // relaxed hand: slight wrist flexion and a gentle natural finger curl (more toward the pinky)
+    const H = HAND[n];
+    if (H.wrist) H.wrist.quaternion.copy(H.wristLq).multiply(_q2.setFromAxisAngle(V3(1, 0, 0), HANDPOSE.wrist)).multiply(_q.setFromAxisAngle(V3(0, 0, 1), (n === 'R' ? -1 : 1) * HANDPOSE.dev));
+    for (const f of H.fingers) f.b.quaternion.copy(f.lq).multiply(_q2.setFromAxisAngle(V3(1, 0, 0), f.curl * HANDPOSE.curl));
+  }
+  // twirl
+  root.rotation.y = turntable(dt);
+  if (twirlT >= 0) {
+    twirlT += dt / 1.35; const e = twirlT < 1 ? 0.5 - 0.5 * Math.cos(Math.PI * twirlT) : 1;
+    root.rotation.y = yawNow + e * Math.PI * 2; root.position.y = Math.sin(Math.PI * clamp(twirlT, 0, 1)) * 0.05;
+    if (twirlT >= 1.25) { root.rotation.y = yawNow; root.position.y = 0; twirlT = -1; setPose(prevPose); }
+  }
+  // face: blend toward the active expression
+  const ex = EXPRS[EXPRESSION.preset === 'auto' ? POSE_EXPR[poseName] : EXPRESSION.preset] || EXPRS.idle, F = ex;
+  face.blinkT -= dt; if (EXPRESSION.blink && face.blinkT < 0 && face.blinkPh < 0) { face.blinkPh = 0; face.blinkT = 2 + Math.random() * 3.5; }
+  if (face.blinkPh >= 0) { face.blinkPh += dt / 0.17; face.blink = Math.sin(Math.min(1, face.blinkPh) * Math.PI); if (face.blinkPh >= 1) { face.blinkPh = -1; face.blink = 0; } }
+  if (F.talk || SPEECH.on) { face.talkT -= dt; if (face.talkT < 0) { face.talkTarget = Math.random() < 0.25 ? 0 : 0.12 + Math.random() * 0.42; face.talkT = 0.07 + Math.random() * 0.12; } } else face.talkTarget = 0;
+  face.talk += (face.talkTarget - face.talk) * Math.min(1, dt * 16);
+  face.w = face.w || {};
+  const kr = Math.min(1, dt * 5);
+  for (const m of ['smile', 'jawOpen', 'squint', 'kiss', 'browUp', 'browDown', 'upperLipUp', 'lowerLipDown', 'mouthWide', 'eyesWide', 'lids', 'smirk']) face.w[m] = (face.w[m] || 0) + ((F[m] || 0) - (face.w[m] || 0)) * kr;
+  if (face.pokeT > 0) { face.pokeT -= dt; W_s(face.pokeT); }
+  const W_ = face.w, breath = Math.sin(t * 1.7 * 0.9) * 0.5 + 0.5;
+  setFace('smile', W_.smile); setFace('squint', W_.squint); setMorph('browDown', W_.browDown); setMorph('mouthWide', W_.mouthWide); setMorph('eyesWide', W_.eyesWide);
+  setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.015 * EXPRESSION.breathing));
+  setFace('kiss', W_.kiss + ((F.talk || SPEECH.on) ? Math.max(0, Math.sin(t * 5.3)) * face.talk * 0.6 : 0)); setFace('browUp', W_.browUp + face.talk * 0.15);
+  setMorph('upperLipUp', W_.upperLipUp + face.talk * 0.4); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3);
+  if (W_.smirk) setMorph('mouthSmileLeft', clamp(W_.smile + W_.smirk, 0, 1));
+  const bl = clamp(face.blink + W_.squint * 0.25 + (W_.lids || 0), 0, 1); setFace('blinkL', bl); setFace('blinkR', bl);
+  // micro-saccades: small random eye darts every 0.4–1.8 s
+  face.sacT = (face.sacT ?? 0) - dt; if (face.sacT < 0) { face.sacT = 0.4 + Math.random() * 1.4; face.sx = EXPRESSION.saccades ? (Math.random() - 0.5) * 0.06 : 0; face.sy = EXPRESSION.saccades ? (Math.random() - 0.5) * 0.04 : 0; }
+  // eyes look at the camera (or up when thinking)
+  const ew = REST.get(EYE.L).p.clone().add(REST.get(EYE.R).p).multiplyScalar(0.5);
+  const dl = gazePoint().sub(root.localToWorld(ew.clone())).applyQuaternion(BHD.getWorldQuaternion(new T.Quaternion()).multiply(REST.get(BHD).q.clone().invert()).invert());
+  let ex2 = clamp(Math.atan2(dl.x, dl.z), -0.35, 0.35) + (face.sx || 0), ey = clamp(Math.atan2(dl.y, Math.hypot(dl.x, dl.z)), -0.25, 0.25) + (face.sy || 0);
+  if (dl.z < 0.1) { ex2 = 0; ey = 0; } if (F.lookUp) { ey = 0.32; ex2 *= 0.3; } if (F.lookDown) { ey = -0.2; ex2 *= 0.4; }
+  face.eyeX += (ex2 - face.eyeX) * Math.min(1, dt * 10); face.eyeY += (ey - face.eyeY) * Math.min(1, dt * 10);
+  for (const n of ['L', 'R']) { EYE[n].updateMatrixWorld(); worldRotate(EYE[n], -face.eyeY, face.eyeX, 0); }
+  root.updateMatrixWorld(true);
+  for (const sp of SPRINGS) sp.update(dt);
+  root.updateMatrixWorld(true);
+  { const M_ = MOODS[MOOD.name], kk = Math.min(1, dt * 2); key.color.lerp(C(M_.key), kk); rimP.intensity += (M_.rimP * Math.PI - rimP.intensity) * kk; rimC.intensity += (M_.rimC * Math.PI - rimC.intensity) * kk; }
+  phonesS += ((pose.phones ? 1 : 0) - phonesS) * Math.min(1, dt * 8);
+  if (phones) { phones.visible = phonesS > 0.02; phones.scale.setScalar(Math.max(0.001, phonesS)); }
+}
+
+/* =================================================================== body secondary motion: spring bones */
+// Each spring bone tracks a virtual tip point with a damped spring. The lag between the animated tip and the
+// simulated tip becomes a small extra rotation, clamped to a few degrees so it always stays anatomical.
+class SpringBone {
+  constructor(b, len, maxDeg, gain) {
+    this.b = b; this.len = len; this.max = maxDeg * Math.PI / 180; this.gain = gain;
+    this.p = V3(); this.v = V3(); this.init = false; this.lq = REST.get(b).lq.clone();
+  }
+  update(dt) {
+    const b = this.b; b.quaternion.copy(this.lq); b.updateMatrixWorld(true);
+    const head = V3().setFromMatrixPosition(b.matrixWorld), axis = V3(0, 1, 0).transformDirection(b.matrixWorld);
+    const goal = head.clone().addScaledVector(axis, this.len);
+    if (!this.init) { this.p.copy(goal); this.init = true; return; }
+    const st = PHYS.body.stiff * 260 * this.gain, dm = 2 * Math.sqrt(st) * (0.25 + PHYS.body.damp);
+    const a = goal.clone().sub(this.p).multiplyScalar(st).addScaledVector(this.v, -dm);
+    a.y -= 9.8 * PHYS.gravity * 0.15;
+    this.v.addScaledVector(a, dt); this.p.addScaledVector(this.v, dt);
+    // constrain to the anatomical cone and to the bone length
+    const dir = this.p.clone().sub(head).normalize(); let ang = axis.angleTo(dir);
+    const lim = this.max * Math.min(1.5, PHYS.body.intensity);
+    if (ang > lim) { const q = new T.Quaternion().setFromUnitVectors(axis, dir); const w = lim / ang; q.slerp(new T.Quaternion(), 1 - w); dir.copy(axis).applyQuaternion(q); ang = lim; }
+    this.p.copy(head).addScaledVector(dir, this.len);
+    if (PHYS.body.intensity <= 0.001) return;
+    const qw = new T.Quaternion().setFromUnitVectors(axis, dir);
+    const pq = b.parent.getWorldQuaternion(new T.Quaternion()), bw = pq.clone().multiply(this.lq);
+    b.quaternion.copy(pq.invert().multiply(qw).multiply(bw));
+  }
+}
+const SPRINGS = [];
+for (const n of ['breast_L', 'breast_R']) { const b = bone(n); if (b) SPRINGS.push(new SpringBone(b, 0.09, 4, 1.0)); }
+for (const n of ['thigh_jiggle_L', 'thigh_jiggle_R']) { const b = bone(n); if (b) SPRINGS.push(new SpringBone(b, 0.06, 3, 1.2)); }
+// thighs: point springs whose lag (≤ 3 mm) displaces the inner/outer thigh in the skin shader
+const THJ = ['L', 'R'].map(n => ({n, b: bone('upperleg02.' + n), k: bone('lowerleg01.' + n), p: V3(), v: V3(), init: false}));
+const _inv = new T.Quaternion();
+function thighSprings(dt) {
+  for (const s of THJ) {
+    const goal = V3().setFromMatrixPosition(s.b.matrixWorld).lerp(V3().setFromMatrixPosition(s.k.matrixWorld), 0.35);
+    if (!s.init) { s.p.copy(goal); s.init = true; }
+    const st = PHYS.body.stiff * 320, dm = 2 * Math.sqrt(st) * (0.25 + PHYS.body.damp);
+    const a = goal.clone().sub(s.p).multiplyScalar(st).addScaledVector(s.v, -dm); a.y -= 9.8 * PHYS.gravity * 0.1;
+    s.v.addScaledVector(a, dt); s.p.addScaledVector(s.v, dt);
+    const off = s.p.clone().sub(goal), lim = 0.003 * Math.min(1.5, PHYS.body.intensity);
+    if (off.length() > lim) { off.setLength(lim); s.p.copy(goal).add(off); }
+    // into the bind (rest) frame of the thigh so skinning carries it along
+    s.b.getWorldQuaternion(_inv); _inv.multiply(REST.get(s.b).q.clone().invert()).invert();
+    (s.n === 'L' ? UNI.thighJL : UNI.thighJR).value.copy(off.applyQuaternion(_inv));
+  }
+}
+
+/* =================================================================== turntable: drag spins NOVA herself */
+// Horizontal drag rotates the character with real angular velocity (so hair, skirt and chains feel the
+// acceleration); vertical drag tilts the camera; pinch / wheel zooms. Release lets her coast to a stop.
+const TURN = {yaw: 0, vel: 0, drag: false, lx: 0, ly: 0, lt: 0};
+controls.enableRotate = false;
+const sph = new T.Spherical();
+function camPitch(dy) {
+  const off = camera.position.clone().sub(controls.target); sph.setFromVector3(off);
+  sph.phi = clamp(sph.phi + dy, 0.25, controls.maxPolarAngle); off.setFromSpherical(sph); camera.position.copy(controls.target).add(off);
+}
+const cv = renderer.domElement, ptrs = new Map();
+cv.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, e); if (ptrs.size === 1) { TURN.drag = true; TURN.lx = e.clientX; TURN.ly = e.clientY; TURN.lt = performance.now(); } else TURN.drag = false; });
+addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, e);
+  if (!TURN.drag || ptrs.size > 1) return;
+  const now = performance.now(), dt = Math.max(1, now - TURN.lt) / 1000, dx = e.clientX - TURN.lx, dy = e.clientY - TURN.ly;
+  const dyaw = dx / Math.max(320, cv.clientWidth) * Math.PI * 1.6 * PHYS.sensitivity;
+  TURN.yaw += dyaw; TURN.vel = TURN.vel * 0.5 + (dyaw / dt) * 0.5;
+  camPitch(-dy / Math.max(320, cv.clientHeight) * 2.2);
+  TURN.lx = e.clientX; TURN.ly = e.clientY; TURN.lt = now;
+});
+const endPtr = e => { ptrs.delete(e.pointerId); if (!ptrs.size) TURN.drag = false; };
+addEventListener('pointerup', endPtr); addEventListener('pointercancel', endPtr);
+let yawNow = 0;
+function turntable(dt) {
+  if (!TURN.drag) { TURN.yaw += TURN.vel * dt; TURN.vel *= Math.exp(-dt * 2.2); if (Math.abs(TURN.vel) < 0.01) TURN.vel = 0; if (controls.autoRotate) TURN.yaw += dt * 0.5; }
+  // the body follows the target yaw through a critically damped spring → smooth acceleration
+  const k = 1 - Math.exp(-dt * 14); yawNow += (TURN.yaw - yawNow) * k;
+  return yawNow;
+}
+
+/* =================================================================== environment */
+const QUALITY = {lite: {dpr: 1, bloom: false, reflect: false, shadow: 1024}, hd: {dpr: 2, bloom: true, reflect: true, shadow: 2048}, ultra: {dpr: 3, bloom: true, reflect: true, shadow: 4096}};
+let quality = 'hd';
+const reflShader = {
+  uniforms: {color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null}, uTime: UNI.time},
+  vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW; void main(){ vUv = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; uniform float uTime; varying vec4 vUv; varying vec3 vW;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+    void main(){ vec2 p = vW.xz; float wet = smoothstep(0.35, 0.7, n(p * 1.3) * 0.6 + n(p * 4.0) * 0.4);
+      vec4 uv = vUv; uv.xy += (vec2(n(p * 9.0), n(p * 9.0 + 7.0)) - 0.5) * (0.035 - 0.025 * wet) * uv.w;
+      vec3 refl = texture2DProj(tDiffuse, uv).rgb;
+      float tiles = smoothstep(0.0, 0.02, abs(fract(p.x * 1.25) - 0.5) - 0.48) + smoothstep(0.0, 0.02, abs(fract(p.y * 1.25) - 0.5) - 0.48);
+      vec3 base = vec3(0.012, 0.008, 0.03) * (0.8 + 0.4 * n(p * 3.0)) + vec3(0.02, 0.01, 0.05) * tiles;
+      vec3 col = base + refl * mix(0.28, 0.78, wet) * (1.0 - smoothstep(4.0, 14.0, length(p)));
+      gl_FragColor = linearToOutputTexel(vec4(col, 1.0)); }`,
+};
+const groundGeo = new T.PlaneGeometry(40, 40);
+let reflector = null;
+const groundPlain = new T.Mesh(groundGeo, new T.MeshPhysicalMaterial({color: C('#0c0820'), roughness: 0.18, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.1}));
+groundPlain.rotation.x = -Math.PI / 2; scene.add(groundPlain);
+function setReflect(on) {
+  if (on && !reflector && T.Reflector) {
+    const s = Math.min(1, 1024 / Math.max(innerWidth, innerHeight)), dp = Math.min(2, devicePixelRatio);
+    reflector = new T.Reflector(groundGeo, {textureWidth: innerWidth * s * dp, textureHeight: innerHeight * s * dp, color: 0xffffff, shader: reflShader, clipBias: 0.003});
+    reflector.rotation.x = -Math.PI / 2; scene.add(reflector);
+  }
+  if (reflector) reflector.visible = on; groundPlain.visible = !(on && reflector);
+}
+const shadowCatcher = new T.Mesh(new T.PlaneGeometry(6, 6), new T.ShadowMaterial({opacity: 0.55}));
+shadowCatcher.rotation.x = -Math.PI / 2; shadowCatcher.position.y = 0.002; shadowCatcher.receiveShadow = true; scene.add(shadowCatcher);
+const ringA = new T.Mesh(new T.RingGeometry(0.62, 0.635, 96), new T.MeshBasicMaterial({color: C('#ff4fc0'), toneMapped: false})); ringA.rotation.x = -Math.PI / 2; ringA.position.y = 0.004; scene.add(ringA);
+const ringB = new T.Mesh(new T.RingGeometry(0.7, 0.705, 96), new T.MeshBasicMaterial({color: C('#5ae8ff').multiplyScalar(1.6), toneMapped: false})); ringB.rotation.x = -Math.PI / 2; ringB.position.y = 0.004; scene.add(ringB);
+{
+  const rm = new T.MeshPhysicalMaterial({color: C('#231a3e'), roughness: 0.35, metalness: 0.7});
+  for (let i = -7; i <= 7; i++) { const p = new T.Mesh(new T.BoxGeometry(0.05, 1.05, 0.05), rm); p.position.set(i * 0.7, 0.525, -2.6); scene.add(p); }
+  const tp = new T.Mesh(new T.BoxGeometry(10, 0.05, 0.07), rm); tp.position.set(0, 1.05, -2.6); scene.add(tp);
+  const md = new T.Mesh(new T.BoxGeometry(10, 0.03, 0.04), rm); md.position.set(0, 0.55, -2.6); scene.add(md);
+  const led = new T.Mesh(new T.BoxGeometry(10, 0.008, 0.01), neonPink); led.position.set(0, 1.025, -2.56); scene.add(led);
+  const c = mkCanvas(128, 256), g = c.getContext('2d'); g.fillStyle = '#0c0922'; g.fillRect(0, 0, 128, 256);
+  for (let y = 4; y < 256; y += 8) for (let x = 4; x < 128; x += 8) { const r = rnd(); if (r < 0.3) { g.fillStyle = r < 0.07 ? '#ff5ec4' : r < 0.14 ? '#5ed8ff' : r < 0.2 ? '#ffd2f0' : '#9d86ff'; g.fillRect(x, y, 4, 4); } }
+  const wt = canvasTex(c); wt.wrapS = wt.wrapT = T.RepeatWrapping;
+  for (let i = 0; i < 60; i++) {
+    const a = Math.PI + (rnd() - 0.5) * Math.PI * 1.7, d = 7.5 + rnd() * 9, h = 3 + rnd() * 12, w = 0.9 + rnd() * 1.8;
+    const t = wt.clone(); t.needsUpdate = true; t.repeat.set(Math.max(1, Math.round(w)), Math.max(1, Math.round(h / 2)));
+    const m = new T.Mesh(new T.BoxGeometry(w, h, w), new T.MeshBasicMaterial({map: t, color: new T.Color(0.75, 0.7, 1.0)})); m.position.set(Math.sin(a) * d, h / 2, Math.cos(a) * d); m.lookAt(0, h / 2, 0); scene.add(m);
+  }
+}
+function sign(lines, w, h, x, y, z, ry, color) {
+  const c = mkCanvas(Math.round(w * 400), Math.round(h * 400)), g = c.getContext('2d'), W = c.width, H = c.height;
+  g.fillStyle = 'rgba(14,6,30,0.92)'; g.fillRect(0, 0, W, H); g.strokeStyle = color; g.lineWidth = 12; g.shadowColor = color; g.shadowBlur = 24; g.strokeRect(14, 14, W - 28, H - 28);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [txt, size, wt, fam, yy, col] of lines) { g.font = wt + ' ' + size + 'px ' + fam; g.fillStyle = col || color; g.fillText(txt, W / 2, H * yy); }
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({map: canvasTex(c), side: T.DoubleSide, fog: false, toneMapped: false, color: new T.Color(1.25, 1.25, 1.25)}));
+  m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
+}
+function buildSigns() {
+  const OR = 'Orbitron, sans-serif', JP = '"Noto Sans JP", sans-serif';
+  sign([['NOVA AI', 150, 800, OR, 0.3], ['YOUR INTELLIGENCE', 52, 600, OR, 0.58, '#7ef0ff'], ['OUR PURPOSE', 52, 600, OR, 0.72, '#7ef0ff']], 2.2, 1.5, -2.8, 3.0, -3.8, 0.45, '#ff4fd0');
+  sign([['N', 110, 800, OR, 0.12], ['O', 110, 800, OR, 0.27], ['V', 110, 800, OR, 0.42], ['A', 110, 800, OR, 0.57], ['AI', 100, 800, OR, 0.75], ['SYNC · LEARN', 26, 600, OR, 0.9, '#f0c8ff']], 0.8, 3.0, 3.0, 2.7, -3.6, -0.5, '#d65bff');
+  sign([['未来は', 110, 700, JP, 0.3], ['ここにある', 90, 700, JP, 0.7]], 1.6, 1.0, -0.5, 3.6, -5.2, 0, '#ff5fa2');
+  sign([['サイバー未来都市', 50, 700, JP, 0.38], ['2077', 100, 800, OR, 0.72]], 1.8, 1.0, 3.7, 1.4, -1.6, -1.0, '#ff4fd0');
+}
+const DROPS = 900, rainPos = new Float32Array(DROPS * 6), drops = [];
+for (let i = 0; i < DROPS; i++) drops.push([(rnd() - 0.5) * 14, rnd() * 8, (rnd() - 0.5) * 14, 6 + rnd() * 3]);
+const rainGeo = new T.BufferGeometry(); rainGeo.setAttribute('position', new T.BufferAttribute(rainPos, 3).setUsage(T.DynamicDrawUsage));
+const rain = new T.LineSegments(rainGeo, new T.LineBasicMaterial({color: C('#c7b8ff'), transparent: true, opacity: 0.3})); rain.frustumCulled = false; scene.add(rain);
+
+/* =================================================================== post-processing & quality */
+let composer = null;
+function buildComposer() {
+  const size = renderer.getDrawingBufferSize(new T.Vector2());
+  const rt = new T.WebGLRenderTarget(size.x, size.y, {type: T.HalfFloatType, samples: 4});
+  composer = new T.EffectComposer(renderer, rt);
+  composer.addPass(new T.RenderPass(scene, camera));
+  composer.addPass(new T.UnrealBloomPass(new T.Vector2(size.x / 2, size.y / 2), 0.16, 0.35, 2.4));
+  composer.addPass(new T.OutputPass());   // tone mapping + sRGB
+}
+function applyQuality(q) {
+  quality = q; const Q = QUALITY[q]; let dpr = Math.min(devicePixelRatio || 1, Q.dpr);
+  if (q === 'ultra') { const css = stage.clientWidth * stage.clientHeight; dpr = Math.min(Math.max(devicePixelRatio, 1) * 1.5, Math.sqrt(3840 * 2160 / Math.max(1, css)), 3); load4k(); }
+  renderer.setPixelRatio(dpr);
+  key.shadow.mapSize.set(Q.shadow, Q.shadow); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; }
+  setReflect(Q.reflect); resize(); if (Q.bloom && !composer) buildComposer();
+  if ($('qual')) $('qual').textContent = {lite: 'Quality: Lite', hd: 'Quality: HD', ultra: 'Quality: HD'}[q];
+}
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.fov = w < h ? 40 : 30; camera.updateProjectionMatrix();
+  if (composer) { const s = renderer.getDrawingBufferSize(new T.Vector2()); composer.setSize(s.x, s.y); }
+}
+new ResizeObserver(() => resize()).observe(stage);
+
+/* =================================================================== loop */
+const timer = new T.Timer(); timer.connect(document);
+let t = 0, slow = 0, userQuality = false, frames = 0;
+function frame(now) {
+  timer.update(now); const dt = Math.min(1 / 30, timer.getDelta() || 1 / 60); t += dt; UNI.time.value = t;
+  animate(t, dt);
+  root.updateMatrixWorld(true); updateDeltas();
+  for (const c of ALLCOL) c.update();
+  stepSprings(dt);
+  updateLinks();
+  UNI.keyDir.value.copy(key.position).sub(key.target.position).normalize().transformDirection(camera.matrixWorldInverse);
+  UNI.rimDir.value.copy(rimP.position).sub(V3(0, 1.1, 0)).normalize().transformDirection(camera.matrixWorldInverse);
+  for (let i = 0; i < DROPS; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 8; rainPos.set([d[0], d[1], d[2], d[0] + 0.012, d[1] + 0.2, d[2]], i * 6); }
+  rainGeo.attributes.position.needsUpdate = true;
+  ringA.material.color.copy(C('#ff4fc0')).multiplyScalar(1.8 + Math.sin(t * 2) * 0.5);
+  controls.update(); camera.updateMatrixWorld();
+  arFrame();
+  if (QUALITY[quality].bloom && composer && MODE.ar === 'off' && !renderer.xr.isPresenting) composer.render(); else renderer.render(scene, camera);
+  frames++;
+  if (!userQuality && frames > 90) { slow = slow * 0.95 + (dt > 0.034 ? 1 : 0) * 0.05; if (slow > 0.6 && quality !== 'lite') { applyQuality(quality === 'ultra' ? 'hd' : 'lite'); slow = 0; frames = 0; } }
+}
+// tuning panel (lil-gui): stiffness, damping, gravity response and intensity per system
+const gui = new GUI({title: 'NOVA physics', container: $('tuner')});
+const DEF = JSON.parse(JSON.stringify(PHYS));
+for (const [k, label, dmax] of [['hair', 'Hair', 0.15], ['cloth', 'Clothing (skirt hem)', 0.15], ['acc', 'Accessories (waist chains / ID tag / necklace)', 0.15], ['body', 'Bust / body jiggle', 1.5]]) {
+  const f = gui.addFolder(label);
+  f.add(PHYS[k], 'intensity', 0, 2, 0.05).name('Intensity');
+  f.add(PHYS[k], 'stiff', 0.2, 3, 0.05).name('Stiffness');
+  f.add(PHYS[k], 'damp', 0.005, dmax, 0.005).name('Damping');
+  if (k !== 'hair') f.close();
+}
+const ef = gui.addFolder('Expressions');
+ef.add(EXPRESSION, 'preset', {'Idle': 'idle', 'Flirty': 'flirty', 'Happy': 'happy', 'Sad': 'sad', 'Seduced': 'seduced', 'Best smile': 'best', 'Speak': 'speak', 'Think': 'think'}).name('Expression').listen();
+ef.add(EXPRESSION, 'blink').name('Auto-blink'); ef.add(EXPRESSION, 'saccades').name('Eye micro-movements'); ef.add(EXPRESSION, 'breathing', 0, 2, 0.05).name('Breathing');
+const hf = gui.addFolder('Hands'); hf.add(HANDPOSE, 'curl', 0, 3, 0.05).name('Finger curl'); hf.add(HANDPOSE, 'wrist', -0.8, 0.8, 0.01).name('Wrist bend'); hf.close();
+const w = gui.addFolder('World');
+w.add(PHYS, 'gravity', 0, 2, 0.05).name('Gravity'); w.add(PHYS, 'sensitivity', 0.3, 2.5, 0.05).name('Drag sensitivity');
+gui.add({reset() { const d = JSON.parse(JSON.stringify(DEF)); for (const k of Object.keys(d)) { if (typeof d[k] === 'object') Object.assign(PHYS[k], d[k]); else PHYS[k] = d[k]; } gui.controllersRecursive().forEach(c => c.updateDisplay()); }}, 'reset').name('Reset physics');
+window.__nova = {MOOD, setMood, say, react, GAZE, poke, HANDPOSE, ARM, CHAINS, SPRINGS, timer, renderer, scene, PHYS, TURN, EXPRESSION, setPose, applyQuality, frame, camera, controls, setMorph, face};
+
+/* =================================================================== AR camera mode, WebXR, speech, object commentary */
+const MODE = {ar: 'off'}; window.__nova.MODE = MODE;          // 'off' (studio) | 'camera' (phone camera behind the canvas) | 'xr' (WebXR immersive AR)
+const video = $('cam');
+const envObjects = () => scene.children.filter(o => o !== root && !o.isLight && o !== shadowCatcher && o !== key.target && o !== rimP.target && o !== rimC.target);
+function setStudio(on) {
+  for (const o of envObjects()) o.visible = on;
+  if (on) setReflect(QUALITY[quality].reflect);
+  scene.background = on ? BG : null; scene.fog = on ? new T.Fog(BG, 7, 24) : null;
+  shadowCatcher.material.opacity = on ? 0.55 : 0.35; shadowCatcher.scale.setScalar(on ? 1 : 0.3);   // keep the AR shadow inside the light's shadow frustum
+  document.body.classList.toggle('ar', !on);
+}
+async function toggleCamera() {
+  if (MODE.ar === 'camera') { stopCamera(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
+    video.srcObject = stream; await video.play();
+    MODE.ar = 'camera'; setStudio(false); $('arcam').classList.add('on'); $('arcam').textContent = 'Studio mode';
+    camera.position.set(0, 1.25, 3.6); controls.target.set(0, 0.95, 0); controls.update();
+    startDetection();
+  } catch (e) { console.warn('camera unavailable', e); bubble('I can’t see through your camera — allow camera access and try again.'); }
+}
+function stopCamera() {
+  const st = video.srcObject; if (st) st.getTracks().forEach(t => t.stop()); video.srcObject = null;
+  MODE.ar = 'off'; setStudio(true); $('arcam').classList.remove('on'); $('arcam').textContent = 'AR camera';
+  camera.position.copy(HOME.pos); controls.target.copy(HOME.target); controls.update(); stopDetection();
+}
+// WebXR immersive AR (Android Chrome): NOVA is placed on the floor 1.6 m in front of you
+let xrPlaced = false;
+if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(ok => {
+  if (!ok) return;
+  const btn = ARButton.createButton(renderer, {optionalFeatures: ['local-floor', 'dom-overlay'], domOverlay: {root: $('overlay')}});
+  btn.id = 'xrbtn'; btn.removeAttribute('style'); btn.className = 'tool'; $('xrslot').appendChild(btn);
+}).catch(() => {});
+renderer.xr.addEventListener('sessionstart', () => { if (MODE.ar === 'camera') stopCamera(); MODE.ar = 'xr'; xrPlaced = false; setStudio(false); });
+renderer.xr.addEventListener('sessionend', () => { MODE.ar = 'off'; root.position.set(0, 0, 0); shadowCatcher.position.set(0, 0.002, 0); setStudio(true); });
+function arFrame() {
+  if (MODE.ar === 'xr' && renderer.xr.isPresenting && !xrPlaced) {
+    const xc = renderer.xr.getCamera(), p = V3().setFromMatrixPosition(xc.matrixWorld), d = V3(0, 0, -1).transformDirection(xc.matrixWorld); d.y = 0; d.normalize();
+    root.position.copy(p).addScaledVector(d, 1.6); root.position.y = p.y > 1 ? 0 : p.y - 1.5;
+    TURN.yaw = Math.atan2(p.x - root.position.x, p.z - root.position.z); TURN.vel = 0; xrPlaced = true;
+  }
+  if (MODE.ar === 'xr') shadowCatcher.position.set(root.position.x, root.position.y + 0.002, root.position.z);
+}
+// speech + subtitle bubble
+const SPEECH = {on: false, muted: true, last: 0, voice: null};
+function pickVoice() { const vs = speechSynthesis.getVoices(); SPEECH.voice = vs.find(v => /samantha|female|zira|aria|jenny|google uk english female|karen|moira/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null; }
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let bubbleT = null;
+function bubble(text) { const b = $('bubble'); b.textContent = text; b.classList.add('show'); clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('show'), 4200); }
+function say(text) {
+  bubble(text); SPEECH.last = performance.now();
+  if (SPEECH.muted || !('speechSynthesis' in window)) { SPEECH.on = true; setTimeout(() => { SPEECH.on = false; }, Math.min(3500, 60 * text.length)); return; }
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text), M_ = MOODS[MOOD.name];
+  if (SPEECH.voice) u.voice = SPEECH.voice; u.pitch = M_.pitch; u.rate = M_.rate; u.volume = 1;
+  u.onstart = () => { SPEECH.on = true; }; u.onend = u.onerror = () => { SPEECH.on = false; };
+  speechSynthesis.speak(u);
+}
+function toggleVoice() {
+  SPEECH.muted = !SPEECH.muted; const b = $('voice'); b.classList.toggle('on', !SPEECH.muted); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on';
+  if (!SPEECH.muted) say(pick(LINES[MOOD.name].hello));
+}
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const LINES = {
+  flirty:  {hello: ['Hey you. Miss me?', 'There you are. I was starting to get bored.'], mood: ['Feeling playful today.', 'You keep looking at me like that and I’ll start blushing.']},
+  sad:     {hello: ['Oh… hi. It’s been a long day.', 'Hey. I’m glad you’re here.'], mood: ['Everything feels a little grey right now.', 'Stay with me for a bit?']},
+  happy:   {hello: ['Hi hi! This is so fun!', 'Hey! Let’s go explore!'], mood: ['I love this vibe!', 'Today feels amazing.']},
+  seduced: {hello: ['Mm… hello there.', 'Well, look who’s back.'], mood: ['Take your time. I’m not going anywhere.', 'I like it when it’s just us.']},
+};
+// what she says about things the camera sees (COCO-SSD class names)
+const OBJ = {
+  person: 'someone', car: 'a car', truck: 'a truck', bus: 'a bus', motorcycle: 'a motorbike', bicycle: 'a bike', 'cell phone': 'a phone', laptop: 'a laptop', tv: 'a screen',
+  keyboard: 'a keyboard', mouse: 'a mouse', cup: 'a cup', bottle: 'a bottle', 'wine glass': 'a glass', book: 'a book', chair: 'a chair', couch: 'a couch', bed: 'a bed', 'potted plant': 'a plant',
+  cat: 'a cat', dog: 'a dog', bird: 'a bird', clock: 'a clock', backpack: 'a backpack', handbag: 'a bag', umbrella: 'an umbrella', pizza: 'pizza', donut: 'a donut', cake: 'cake', banana: 'a banana',
+  apple: 'an apple', sandwich: 'a sandwich', 'dining table': 'a table', remote: 'a remote', scissors: 'scissors', 'teddy bear': 'a teddy bear', 'traffic light': 'a traffic light'};
+const SPECIAL = {
+  car: {flirty: 'Oh, is that a car? Take me for a ride sometime.', happy: 'Ooh, a car! Road trip?', sad: 'A car… I wish I could just drive away for a while.', seduced: 'Nice car. Very… sleek.'},
+  laptop: {flirty: 'Nice setup you’ve got there.', happy: 'A laptop! Are we building something cool?', sad: 'Working late again?', seduced: 'Close the laptop. Talk to me instead.'},
+  'cell phone': {flirty: 'Texting someone else? I’m right here.', happy: 'Phone! Take a picture of us!', sad: 'Waiting for a message too?', seduced: 'Put the phone down… just for a minute.'},
+  cat: {flirty: 'A cat! Okay, it’s cuter than me. Barely.', happy: 'Kitty! Hi kitty!', sad: 'A cat… they always know when you need company.', seduced: 'Mm, a cat. We have the same energy.'},
+  dog: {flirty: 'Who’s a good dog? Not you — the dog.', happy: 'A puppy! I love it!', sad: 'Dogs make everything better.', seduced: 'Cute dog. Loyal, like me.'},
+  person: {flirty: 'Who’s your friend? Should I be jealous?', happy: 'Oh, hi! Nice to meet you!', sad: 'Oh… someone’s there. Hi.', seduced: 'Mm, we have company.'},
+  cup: {flirty: 'Coffee date?', happy: 'Is that coffee? I’m already hyper!', sad: 'Tea helps, sometimes.', seduced: 'Something warm to drink… nice.'},
+};
+const GENERIC = {
+  flirty: ['Oh, is that {o}? Cute.', 'I see {o}. You have good taste.', 'Ooh, {o}. Show me more.'],
+  happy: ['Look, {o}!', 'Is that {o}? Fun!', 'Ooh, {o}! I love it.'],
+  sad: ['Oh… {o}.', 'I see {o}. That’s nice, I guess.', '{O}… it reminds me of something.'],
+  seduced: ['Mm, {o}. Interesting.', 'I noticed {o}.', '{O}… not bad at all.'],
+};
+function react(cls) {
+  const sp = SPECIAL[cls] && SPECIAL[cls][MOOD.name];
+  if (sp) return say(sp);
+  const o = OBJ[cls] || ('a ' + cls), line = pick(GENERIC[MOOD.name]).replace('{o}', o).replace('{O}', o[0].toUpperCase() + o.slice(1));
+  say(line);
+}
+// lightweight object detection: COCO-SSD (TensorFlow.js), loaded on first use, run every 3 s on the camera frame
+const DET = {model: null, loading: false, timer: null, seen: {}};
+const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+async function startDetection() {
+  if (!DET.model && !DET.loading) {
+    DET.loading = true; $('detect').textContent = 'Loading vision…';
+    try {
+      await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+      DET.model = await cocoSsd.load({base: 'lite_mobilenet_v2'});
+    } catch (e) { console.warn('object detection unavailable', e); }
+    DET.loading = false;
+  }
+  $('detect').textContent = DET.model ? 'Vision: on' : 'Vision: unavailable';
+  clearInterval(DET.timer); if (DET.model) DET.timer = setInterval(detectOnce, 3000);
+}
+function stopDetection() { clearInterval(DET.timer); DET.timer = null; $('detect').textContent = ''; }
+async function detectOnce() {
+  if (MODE.ar !== 'camera' || !DET.model || video.readyState < 2 || document.hidden) return;
+  let preds = []; try { preds = await DET.model.detect(video, 6, 0.6); } catch (e) { return; }
+  const now = performance.now(); if (now - SPEECH.last < 12000 || SPEECH.on) return;          // global cooldown
+  const fresh = preds.filter(p => now - (DET.seen[p.class] || -1e9) > 90000);                 // don't repeat an object for 90 s
+  if (!fresh.length || Math.random() < 0.3) return;
+  const p = fresh.sort((a, b) => b.score - a.score)[0]; DET.seen[p.class] = now; react(p.class);
+}
+function setMood(name, speak) {
+  MOOD.name = name; EXPRESSION.preset = MOODS[name].expr;
+  document.querySelectorAll('[data-mood]').forEach(b => b.classList.toggle('on', b.dataset.mood === name));
+  document.body.dataset.mood = name;
+  if (speak) say(pick(LINES[name].mood));
+}
+
+/* =================================================================== UI */
+$('poses').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pose) { setPose(b.dataset.pose); if (b.dataset.pose === 'bye') { say(pick(['Bye bye!', 'See you soon.', 'Don’t keep me waiting.'])); setTimeout(() => { if (poseName === 'bye') setPose('idle'); }, 3200); } }
+  if (b.dataset.mood) setMood(b.dataset.mood, true);
+  if (b.id === 'arcam') toggleCamera();
+  if (b.id === 'voice') toggleVoice();
+  if (b.id === 'spin') { controls.autoRotate = !controls.autoRotate; controls.autoRotateSpeed = 2.0; b.classList.toggle('on', controls.autoRotate); }
+  if (b.id === 'reset') { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); controls.update(); TURN.yaw = Math.round(yawNow / (Math.PI * 2)) * Math.PI * 2; TURN.vel = 0; }
+  if (b.id === 'tune') $('tuner').classList.toggle('open');
+  if (b.id === 'face') { camera.position.set(0.08, 1.6, 0.55); controls.target.set(0, 1.585, 0); controls.update(); }
+  if (b.id === 'qual') { userQuality = true; applyQuality(quality === 'lite' ? 'hd' : 'lite'); }
+});
+renderer.domElement.addEventListener('pointerdown', () => { $('hint').style.opacity = 0; }, {once: true});
+const toNDC = e => { const r = cv.getBoundingClientRect(); return new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); };
+addEventListener('pointermove', e => { if (e.target === cv && !TURN.drag) { GAZE.ndc.copy(toNDC(e)); GAZE.t = performance.now() / 1000; } });
+let downAt = null;
+cv.addEventListener('pointerdown', e => { downAt = {x: e.clientX, y: e.clientY, t: performance.now()}; });
+cv.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6 || performance.now() - downAt.t > 450) return;
+  const ndc = toNDC(e); _ray.setFromCamera(ndc, camera);
+  const pick = []; root.traverse(o => { if (o.isMesh && o.visible) pick.push(o); });
+  const hit = _ray.intersectObjects(pick, false)[0]; if (!hit) return;
+  poke(hit.object.name, hit.point, _ray.ray.direction);
+});
+// click interaction: hair, waist chains and the ID tag get a physical flick in the click direction;
+// clicking anywhere else on her makes her glance at that spot and smile
+function poke(name, p, dir) {
+  const group = /^Hair/.test(name) ? 'hair' : /^(Waist_Chains|NOVA_Tag)/.test(name) ? 'acc' : null;
+  if (group) {
+    const mag = group === 'hair' ? 0.012 : 0.02;
+    for (const c of CHAINS) { if (c.g !== group) continue;
+      const tip = c.cur[c.cur.length - 1], dd = tip.distanceTo(p), w = Math.max(0, 1 - dd / (group === 'hair' ? 0.16 : 0.12)); if (!w) continue;
+      c.cur.forEach((q, i) => c.prev[i].copy(q).addScaledVector(dir, -mag * w * (i + 1) / c.cur.length)); }
+  } else {
+    GAZE.focus = p.clone(); GAZE.focusT = performance.now() / 1000;
+    face.pokeT = 1.2;
+  }
+}
+addEventListener('keydown', e => { const m = {1: 'speak', 2: 'think', 3: 'listen', 4: 'bye', 5: 'twirl'}[e.key]; if (m) setPose(m); if (e.key === 'r') { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); } });
+const fontsReady = document.fonts ? Promise.race([Promise.all([document.fonts.load('800 40px Orbitron'), document.fonts.load('700 40px "Noto Sans JP"', '未来')]), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve();
+await fontsReady.catch(() => {});
+buildSigns(); applyQuality(Math.min(innerWidth, innerHeight) < 700 ? 'lite' : 'hd'); setLoad(''); document.body.classList.add('ready');
+setMood('flirty', false);
+renderer.setAnimationLoop(frame);
+})();
+}
