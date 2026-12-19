@@ -797,7 +797,8 @@ function setStudio(on) {
   for (const o of envObjects()) o.visible = on;
   if (on) setReflect(QUALITY[quality].reflect);
   scene.background = on ? BG : null; scene.fog = on ? new T.Fog(BG, 7, 24) : null;
-  shadowCatcher.material.opacity = on ? 0.55 : 0.35; shadowCatcher.scale.setScalar(on ? 1 : 0.3);   // keep the AR shadow inside the light's shadow frustum
+  if (on && composer) { const sz = renderer.getDrawingBufferSize(new T.Vector2()); composer.setSize(sz.x, sz.y); }
+  shadowCatcher.material.opacity = 0.55; shadowCatcher.visible = on;   // no ground shadow over the real camera image
   document.body.classList.toggle('ar', !on);
 }
 async function toggleCamera() {
@@ -812,8 +813,8 @@ async function toggleCamera() {
 }
 function stopCamera() {
   const st = video.srcObject; if (st) st.getTracks().forEach(t => t.stop()); video.srcObject = null;
-  MODE.ar = 'off'; setStudio(true); $('arcam').classList.remove('on'); $('arcam').textContent = 'AR camera';
-  camera.position.copy(HOME.pos); controls.target.copy(HOME.target); controls.update(); stopDetection();
+  video.pause(); MODE.ar = 'off'; setStudio(true); $('arcam').classList.remove('on'); $('arcam').textContent = 'AR camera';
+  stopDetection(); resetView();
 }
 // WebXR immersive AR (Android Chrome): NOVA is placed on the floor 1.6 m in front of you
 let xrPlaced = false;
@@ -823,7 +824,16 @@ if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSuppo
   btn.id = 'xrbtn'; btn.removeAttribute('style'); btn.className = 'tool'; $('xrslot').appendChild(btn);
 }).catch(() => {});
 renderer.xr.addEventListener('sessionstart', () => { if (MODE.ar === 'camera') stopCamera(); MODE.ar = 'xr'; xrPlaced = false; setStudio(false); });
-renderer.xr.addEventListener('sessionend', () => { MODE.ar = 'off'; root.position.set(0, 0, 0); shadowCatcher.position.set(0, 0.002, 0); setStudio(true); });
+renderer.xr.addEventListener('sessionend', () => { MODE.ar = 'off'; setStudio(true); resetView(); });
+// put everything back exactly as the studio expects it: WebXR overwrites the camera's pose, projection and clip planes
+function resetView() {
+  root.position.set(0, 0, 0); root.updateMatrixWorld(true); shadowCatcher.position.set(0, 0.002, 0);
+  TURN.yaw = 0; TURN.vel = 0; TURN.drag = false; yawNow = 0; xrPlaced = false;
+  camera.near = 0.02; camera.far = 90; camera.zoom = 1; camera.scale.set(1, 1, 1); camera.matrixAutoUpdate = true;
+  camera.position.copy(HOME.pos); controls.target.copy(HOME.target); controls.update();
+  resize(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+  GAZE.t = -99; GAZE.focus = null;
+}
 function arFrame() {
   if (MODE.ar === 'xr' && renderer.xr.isPresenting && !xrPlaced) {
     const xc = renderer.xr.getCamera(), p = V3().setFromMatrixPosition(xc.matrixWorld), d = V3(0, 0, -1).transformDirection(xc.matrixWorld); d.y = 0; d.normalize();
@@ -848,7 +858,8 @@ function say(text) {
 }
 function toggleVoice() {
   SPEECH.muted = !SPEECH.muted; const b = $('voice'); b.classList.toggle('on', !SPEECH.muted); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on';
-  if (!SPEECH.muted) say(pick(LINES[MOOD.name].hello));
+  if ($('voice')) { $('voice').classList.toggle('on', !SPEECH.muted); $('voice').textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; }
+  if (!SPEECH.muted && !document.body.classList.contains('menu')) say(pick(LINES[MOOD.name].hello));
 }
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const LINES = {
@@ -911,16 +922,35 @@ async function detectOnce() {
 }
 function setMood(name, speak) {
   MOOD.name = name; EXPRESSION.preset = MOODS[name].expr;
-  document.querySelectorAll('[data-mood]').forEach(b => b.classList.toggle('on', b.dataset.mood === name));
+  document.querySelectorAll('button[data-mood]').forEach(b => b.classList.toggle('on', b.dataset.mood === name));
   document.body.dataset.mood = name;
   if (speak) say(pick(LINES[name].mood));
 }
 
 /* =================================================================== UI */
+// main menu: shown on load and from the Menu button; starting from a tap also unlocks speech on phones
+function showMenu(on) {
+  document.body.classList.toggle('menu', on); $('menu').setAttribute('aria-hidden', on ? 'false' : 'true');
+  if (on) { if (MODE.ar === 'camera') stopCamera(); const xs = renderer.xr.getSession && renderer.xr.getSession(); if (xs) xs.end(); controls.autoRotate = true; controls.autoRotateSpeed = 0.6; }
+  else controls.autoRotate = false;
+}
+function startFrom(kind) {
+  showMenu(false); resetView();
+  if (kind === 'camera') toggleCamera();
+  if (kind === 'xr' && $('xrbtn')) $('xrbtn').click();
+  if (kind === 'studio' && 'speechSynthesis' in window && !SPEECH.muted) say(pick(LINES[MOOD.name].hello));
+}
+if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(ok => { if (ok) $('startxr').hidden = false; }).catch(() => {});
+$('overlay').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.mood) setMood(b.dataset.mood, !document.body.classList.contains('menu'));
+  if (b.dataset.start) startFrom(b.dataset.start);
+  if (b.id === 'menubtn') showMenu(true);
+  if (b.id === 'menuvoice') { toggleVoice(); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; b.classList.toggle('on', !SPEECH.muted); }
+});
 $('poses').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pose) { setPose(b.dataset.pose); if (b.dataset.pose === 'bye') { say(pick(['Bye bye!', 'See you soon.', 'Don’t keep me waiting.'])); setTimeout(() => { if (poseName === 'bye') setPose('idle'); }, 3200); } }
-  if (b.dataset.mood) setMood(b.dataset.mood, true);
   if (b.id === 'arcam') toggleCamera();
   if (b.id === 'voice') toggleVoice();
   if (b.id === 'spin') { controls.autoRotate = !controls.autoRotate; controls.autoRotateSpeed = 2.0; b.classList.toggle('on', controls.autoRotate); }
@@ -959,7 +989,7 @@ addEventListener('keydown', e => { const m = {1: 'speak', 2: 'think', 3: 'listen
 const fontsReady = document.fonts ? Promise.race([Promise.all([document.fonts.load('800 40px Orbitron'), document.fonts.load('700 40px "Noto Sans JP"', '未来')]), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve();
 await fontsReady.catch(() => {});
 buildSigns(); applyQuality(Math.min(innerWidth, innerHeight) < 700 ? 'lite' : 'hd'); setLoad(''); document.body.classList.add('ready');
-setMood('flirty', false);
+setMood('flirty', false); showMenu(true);
 renderer.setAnimationLoop(frame);
 })();
 }

@@ -35,3 +35,24 @@ nav button:focus-visible,#xrbtn:focus-visible{outline:2px solid var(--cyan);outl
 #tuner{position:absolute;right:10px;top:calc(64px + env(safe-area-inset-top));width:min(300px,calc(100% - 20px));max-height:calc(100% - 240px);overflow:auto;display:none;--background-color:#120a2ef2;--widget-color:#2a1a55;--hover-color:#3a2575;--focus-color:#4a2f95;--number-color:#ff8fd0;--title-background-color:#1a1040;--font-size:13px;--widget-height:28px}
 #tuner.open{display:block}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* main menu */
+#menu{position:absolute;inset:0;display:none;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent 30%,#07051acc 62%,#07051af5)}
+body.menu #menu{display:flex}
+body.menu nav,body.menu #hint,body.menu header h1{display:none}
+.menu-card{width:min(440px,100%);text-align:center;padding:22px 18px 18px;border-radius:24px;background:#120a2ae6;border:1px solid #ff3fa455;box-shadow:0 0 40px #ff3fa422,inset 0 0 0 1px #ffffff0d;backdrop-filter:blur(14px)}
+.kicker{margin:0;font:600 11px/1.4 Outfit,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#b9a2ff}
+.menu-card h2{margin:6px 0 2px;font:800 52px/1 Orbitron,sans-serif;letter-spacing:.08em;color:#fff;text-shadow:0 0 16px var(--pink),0 0 40px var(--violet)}
+.tag{margin:0 0 16px;color:#d9c8ff;font-size:14px}
+.start{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.start button{font:600 16px Outfit,sans-serif;min-height:50px;border-radius:14px;border:1px solid #3d2a78;background:#1a1040;color:var(--ink);cursor:pointer}
+.start button.primary{background:linear-gradient(90deg,#ff3fa4,#b23bff);border:0;color:#fff;box-shadow:0 0 22px #ff3fa466}
+.start button.alt{background:linear-gradient(90deg,#2fb8ff,#8b5cff);box-shadow:0 0 22px #38e0ff55}
+.start button[hidden]{display:none}
+.label{margin:4px 0 6px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#a993e6}
+.menu-card .moods{margin:0 auto 10px;display:inline-flex;flex-wrap:wrap;justify-content:center}
+.menu-card button{font:600 14px Outfit,sans-serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+.menu-card .tool{background:#150c30cc;border-color:#3d2a78;color:#d6c4ff}
+.menu-card .tool.on{border-color:var(--cyan);color:#fff;box-shadow:0 0 12px #38e0ff55}
+.menu-card button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.help{margin:12px 4px 0;font-size:12px;line-height:1.5;color:#b8a8dc}

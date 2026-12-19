@@ -20,6 +20,29 @@
   </header>
   <div id="bubble" role="status" aria-live="polite"></div>
   <div id="hint">Drag to spin · Tap her hair or chains · Pinch to zoom</div>
+  <section id="menu" aria-label="Main menu" aria-hidden="false">
+    <div class="menu-card">
+      <p class="kicker">Goth · Cyber · AI companion</p>
+      <h2>NOVA</h2>
+      <p class="tag">Your intelligence, our purpose</p>
+      <div class="start">
+        <button data-start="camera" class="primary">Start AR camera</button>
+        <button data-start="xr" id="startxr" class="primary alt" hidden>Full AR (place on floor)</button>
+        <button data-start="studio">Studio mode</button>
+      </div>
+      <p class="label">Mood</p>
+      <div class="row moods" role="group" aria-label="Mood">
+        <button data-mood="flirty" class="on">Flirty</button>
+        <button data-mood="sad">Sad</button>
+        <button data-mood="happy">Happy</button>
+        <button data-mood="seduced">Seduced</button>
+      </div>
+      <div class="row small">
+        <button id="menuvoice" class="tool">Voice: off</button>
+      </div>
+      <p class="help">AR camera uses your rear camera — allow access when asked. NOVA spots objects around you and comments on them. Drag to spin her, tap her hair or chains.</p>
+    </div>
+  </section>
   <aside id="tuner" aria-label="Physics settings"></aside>
   <nav id="poses">
     <div class="row moods" role="group" aria-label="Mood">
@@ -29,6 +52,7 @@
       <button data-mood="seduced">Seduced</button>
     </div>
     <div class="row">
+      <button class="tool" id="menubtn">Menu</button>
       <button class="tool" id="arcam">AR camera</button>
       <span id="xrslot"></span>
       <button class="tool" id="voice">Voice: off</button>
