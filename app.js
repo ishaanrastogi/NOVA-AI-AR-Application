@@ -178,6 +178,41 @@ for (const n of ['Top_CropTurtleneck', 'Skirt']) if (meshes[n]) upgrade(meshes[n
 root.traverse(o => { if (!o.isMesh || !o.material) return; const n = o.material.name;
   if (n === 'Qipao_Satin' || n === 'Gown_Velvet') upgrade(o, {roughness: n === 'Gown_Velvet' ? 0.38 : 0.3, sheen: 0.5, sheenColor: C(n === 'Gown_Velvet' ? '#7a2a4a' : '#3a3240'), sheenRoughness: 0.4, clearcoat: 0.25, clearcoatRoughness: 0.3, envMapIntensity: 0.6, side: T.DoubleSide}, {rim: 0.12});
   if (n === 'Qipao_Trim' || n === 'Qipao_Knot') upgrade(o, {roughness: 0.35, clearcoat: 0.4, envMapIntensity: 0.6}, {rim: 0.06}); });
+/* summer outfits: procedural fabric maps (canvas, tiling) */
+function fabricTex(kind) {
+  const N = 256, c = mkCanvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  const nrm = mkCanvas(N, N), gn = nrm.getContext('2d'), imn = gn.createImageData(N, N), dn = imn.data;
+  const h = new Float32Array(N * N), rnd = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0;
+    if (kind === 'denim') { const t = ((x + y) % 8) / 8; v = 0.5 + 0.5 * Math.sin(t * Math.PI * 2) * (((y >> 1) & 1) ? 1 : 0.6) + (rnd(x, y) - 0.5) * 0.35; }
+    else if (kind === 'rib') { v = 0.5 + 0.5 * Math.sin(x / N * Math.PI * 2 * 32) + (rnd(x, y) - 0.5) * 0.08; }
+    else { v = 0.5 + 0.25 * (Math.sin(x / N * Math.PI * 2 * 64) + Math.sin(y / N * Math.PI * 2 * 64)) + (rnd(x, y) - 0.5) * 0.1; }
+    h[y * N + x] = v;
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, v = h[i], k = i * 4;
+    const dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
+    const s = kind === 'denim' ? 1.6 : kind === 'rib' ? 1.2 : 0.6, nx = -dx * s, ny = -dy * s, nz = 1, l = Math.hypot(nx, ny, nz);
+    dn[k] = (nx / l * 0.5 + 0.5) * 255; dn[k + 1] = (ny / l * 0.5 + 0.5) * 255; dn[k + 2] = (nz / l * 0.5 + 0.5) * 255; dn[k + 3] = 255;
+    if (kind === 'denim') { const w = rnd(x * 3, y * 7) > 0.82 ? 0.25 : 0; const b = 0.78 + 0.22 * v + w; d[k] = 255 * Math.min(1, b * 0.62); d[k + 1] = 255 * Math.min(1, b * 0.74); d[k + 2] = 255 * Math.min(1, b * 0.95); }
+    else { const b = 0.9 + 0.1 * v; d[k] = d[k + 1] = d[k + 2] = 255 * b; }
+    d[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); gn.putImageData(imn, 0, 0);
+  const map = new T.CanvasTexture(c), nmap = new T.CanvasTexture(nrm);
+  for (const t of [map, nmap]) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(kind === 'denim' ? 14 : kind === 'rib' ? 10 : 24, kind === 'denim' ? 14 : kind === 'rib' ? 10 : 24); t.anisotropy = 8; }
+  map.colorSpace = T.SRGBColorSpace; return {map, nmap};
+}
+{
+  const F = {Bikini_Fabric: fabricTex('weave'), Tank_Rib: fabricTex('rib'), Denim: fabricTex('denim')};
+  root.traverse(o => { if (!o.isMesh || !o.material) return; const n = o.material.name;
+    if (n === 'Bikini_Fabric') upgrade(o, {roughness: 0.4, sheen: 0.45, sheenColor: C('#ff3f8a'), sheenRoughness: 0.5, normalMap: F.Bikini_Fabric.nmap, normalScale: new T.Vector2(0.35, 0.35), envMapIntensity: 0.5}, {rim: 0.1});
+    if (n === 'Tank_Rib') upgrade(o, {roughness: 0.72, map: F.Tank_Rib.map, normalMap: F.Tank_Rib.nmap, normalScale: new T.Vector2(0.6, 0.6), sheen: 0.3, sheenColor: C('#ffffff'), envMapIntensity: 0.35}, {rim: 0.06});
+    if (n === 'Denim') upgrade(o, {roughness: 0.8, map: F.Denim.map, normalMap: F.Denim.nmap, normalScale: new T.Vector2(0.8, 0.8), envMapIntensity: 0.3}, {rim: 0.05});
+    if (n === 'Summer_Metal') upgrade(o, {metalness: 1, roughness: 0.22, envMapIntensity: 1.4}, {rim: 0.1});
+  });
+}
 if (meshes.Brief) upgrade(meshes.Brief, {color: C('#0a090c'), roughness: 0.45, sheen: 0.3, sheenColor: C('#2a2630')}, {rim: 0.05});
 if (meshes.NOVA_Print) { meshes.NOVA_Print.material.emissiveIntensity = 2.2; meshes.NOVA_Print.castShadow = false; }
 for (const n of ['Belt', 'Sleeve_Straps', 'Thigh_Straps', 'Holster']) if (meshes[n]) upgrade(meshes[n], {clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 1.1}, {rim: 0.22});
@@ -940,7 +975,8 @@ async function detectOnce() {
   const p = fresh.sort((a, b) => b.score - a.score)[0]; DET.seen[p.class] = now; react(p.class);
 }
 const OUTFIT = {name: 'latex'}; window.__nova.OUTFIT = OUTFIT; window.__nova.setOutfit = (n, sp) => setOutfit(n, sp);
-const OUTFIT_LABEL = {latex: 'Latex set', qipao: 'Qipao', gown: 'Backless gown'};
+const OUTFIT_LABEL = {latex: 'Latex set', qipao: 'Qipao', gown: 'Backless gown', bikini: 'Summer bikini', denim: 'Denim shorts & tank'};
+const OUTFIT_ORDER = ['latex', 'qipao', 'gown', 'bikini', 'denim'];
 const BOOTS = /^Boot/;
 function setOutfit(name, speak) {
   OUTFIT.name = name;
@@ -948,7 +984,7 @@ function setOutfit(name, speak) {
     if (!o.isMesh) return;
     const tag = o.userData.outfit || (o.parent && o.parent.userData.outfit);
     if (tag) o.visible = tag === name;
-    if (BOOTS.test(o.name)) o.visible = name !== 'gown';
+    if (BOOTS.test(o.name)) o.visible = name !== 'gown' && name !== 'bikini';
     if (o.name === 'Brief') o.visible = name === 'latex';
   });
   skinMat.defines = skinMat.defines || {};
@@ -1045,8 +1081,10 @@ function command(t) {
   for (const m of ['flirty', 'happy', 'sad', 'seduced']) if (t.includes(m)) { setMood(m, false); return say(OBS_LINES.hello[m]); }
   if (has('qipao', 'chinese dress')) return setOutfit('qipao', true);
   if (has('gown', 'evening dress')) return setOutfit('gown', true);
+  if (has('bikini', 'swimsuit', 'swim suit', 'beach')) return setOutfit('bikini', true);
+  if (has('denim', 'shorts', 'tank top', 'jeans', 'summer')) return setOutfit(has('bikini') ? 'bikini' : 'denim', true);
   if (has('latex', 'original outfit')) return setOutfit('latex', true);
-  if (has('change outfit', 'change your outfit', 'change clothes', 'new outfit')) { const o = ['latex', 'qipao', 'gown']; return setOutfit(o[(o.indexOf(OUTFIT.name) + 1) % 3], true); }
+  if (has('change outfit', 'change your outfit', 'change clothes', 'new outfit')) { const o = OUTFIT_ORDER; return setOutfit(o[(o.indexOf(OUTFIT.name) + 1) % o.length], true); }
   if (has('wave')) { waveBack(); return say(line('wave')); }
   if (has('spin', 'twirl', 'turn around')) { setPose('twirl'); return say('Like this?'); }
   if (has('smile')) { face.pokeT = 2.5; return say('Like this?'); }
