@@ -98,3 +98,42 @@ body.standalone header{padding-top:max(14px,env(safe-area-inset-top))}
 body[data-mood=sad] .seg button.on[data-mood]{background:#6d8cff;box-shadow:0 0 18px #6d8cff99}
 body[data-mood=happy] .seg button.on[data-mood]{background:#ffd34f;box-shadow:0 0 18px #ffd34f99}
 body[data-mood=seduced] .seg button.on[data-mood]{background:#c2185b;color:#fff;box-shadow:0 0 18px #c2185b99}
+/* chat with NOVA */
+#chat{position:absolute;right:max(12px,env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));bottom:calc(150px + env(safe-area-inset-bottom));width:min(380px,calc(100% - 24px));display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:20px;background:#120a2aeb;border:1px solid #38e0ff55;box-shadow:0 0 30px #38e0ff22;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:5}
+#chat[hidden]{display:none}
+.chat-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chat-head strong{font:700 15px Orbitron,sans-serif;letter-spacing:.06em;margin-right:auto;color:#fff}
+.chat-mode{display:inline-grid;grid-template-columns:1fr 1fr;margin:0;width:100%}
+#chat button{font:600 14px Outfit,sans-serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:12px;min-height:44px;padding:0 12px;cursor:pointer}
+#chat .tool{background:#150c30cc;border-color:#3d2a78;color:#d6c4ff}
+#chat .tool.on,#chat .chat-mode button.on{background:var(--cyan);color:#06121a;border-color:var(--cyan)}
+#chat button:focus-visible,#chat input:focus-visible,#chat select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#chatset-panel{display:grid;gap:6px;padding:10px;border-radius:14px;background:#0c0720;border:1px solid #3d2a78;font-size:13px}
+#chatset-panel[hidden]{display:none}
+#chatset-panel input[type=password],#chatset-panel select{font:15px Outfit,sans-serif;color:#fff;background:#1a1040;border:1px solid #4a3590;border-radius:10px;min-height:42px;padding:0 10px}
+#chatset-panel .chk{display:flex;gap:8px;align-items:center}
+#chatset-panel .note{margin:0;color:#b8a8dc;font-size:12px}
+#chatlog{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px;scrollbar-width:thin}
+.msg{max-width:85%;padding:8px 12px;border-radius:14px;font-size:15px;line-height:1.35;word-wrap:break-word}
+.msg.you{align-self:flex-end;background:#2a1a55;border:1px solid #4a3590;border-bottom-right-radius:4px}
+.msg.nova{align-self:flex-start;background:linear-gradient(135deg,#ff3fa433,#8b5cff33);border:1px solid #ff3fa466;border-bottom-left-radius:4px}
+.msg.sys{align-self:center;font-size:12px;color:#b8a8dc;background:none;padding:2px}
+#chatform{display:flex;gap:6px}
+#chatinput{flex:1;font:16px Outfit,sans-serif;color:#fff;background:#1a1040;border:1px solid #4a3590;border-radius:12px;min-height:46px;padding:0 12px}
+#chat .send{background:linear-gradient(90deg,#ff3fa4,#b23bff);color:#fff;border:0}
+#voicebig{display:none;flex-direction:column;align-items:center;gap:10px;padding:10px 0}
+#voicemic{width:100%;min-height:84px!important;font-size:18px!important;border-radius:20px!important;background:linear-gradient(90deg,#2fb8ff,#8b5cff)!important;color:#fff!important;box-shadow:0 0 22px #38e0ff55}
+#voicemic.on{background:linear-gradient(90deg,#ff3fa4,#b23bff)!important;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 34px #ff3fa4aa}}
+#voicestatus{margin:0;color:#d9c8ff;font-size:14px;text-align:center}
+body.chat-voice #chatlog,body.chat-voice #chatform{display:none}
+body.chat-voice #voicebig{display:flex}
+body.chat-voice #chat{bottom:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.start button.chatstart{background:linear-gradient(90deg,#ff7a3f,#ff3fa4);box-shadow:0 0 22px #ff7a3f55}
+@media (max-width:700px){
+  #chat{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));width:auto;top:auto;bottom:max(8px,env(safe-area-inset-bottom));height:min(58dvh,520px)}
+  body.chatting nav{display:none}
+  body.chat-voice #chat{height:auto}
+}
+@media (prefers-reduced-motion:reduce){#voicemic.on{animation:none}}

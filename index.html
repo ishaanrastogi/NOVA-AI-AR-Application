@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=9">
+<link rel="stylesheet" href="./styles.css?v=10">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -37,6 +37,7 @@
         <button data-start="camera" class="primary">Start AR camera</button>
         <button data-start="xr" id="startxr" class="primary alt" hidden>Full AR (place on floor)</button>
         <button data-start="observer" class="primary alt">Observer mode (she watches &amp; listens)</button>
+        <button data-start="chat" class="primary chatstart">Chat with NOVA (text &amp; voice)</button>
         <button data-start="studio" class="ghost">Studio mode</button>
       </div>
       <p class="label">Mood</p>
@@ -66,6 +67,37 @@
     </div>
   </section>
   <aside id="tuner" aria-label="Physics settings"></aside>
+  <section id="chat" aria-label="Chat with NOVA" hidden>
+    <div class="chat-head">
+      <strong>Chat with NOVA</strong>
+      <div class="seg chat-mode" role="group" aria-label="Chat mode">
+        <button data-cmode="text" class="on">Text + voice</button>
+        <button data-cmode="voice">Voice only</button>
+      </div>
+      <button id="chatset" class="tool" aria-expanded="false" aria-controls="chatset-panel">Settings</button>
+      <button id="chatclose" class="tool" aria-label="Close chat">Close</button>
+    </div>
+    <div id="chatset-panel" hidden>
+      <label for="groqkey">Groq API key</label>
+      <input id="groqkey" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…">
+      <label for="groqmodel">Model</label>
+      <select id="groqmodel"><option value="openai/gpt-oss-20b">GPT-OSS 20B — fastest</option><option value="openai/gpt-oss-120b">GPT-OSS 120B — smarter</option></select>
+      <label class="chk"><input type="checkbox" id="autosee" checked> Let NOVA comment on what her camera sees</label>
+      <p class="note">Your key stays in this browser on this device and is sent only to Groq. Get a free key at console.groq.com/keys.</p>
+      <div class="row"><button id="groqsave" class="tool">Save</button><button id="groqclear" class="tool">Remove key</button></div>
+    </div>
+    <div id="chatlog" role="log" aria-live="polite" aria-label="Conversation"></div>
+    <form id="chatform" autocomplete="off">
+      <label for="chatinput" class="sr">Message</label>
+      <input id="chatinput" placeholder="Message NOVA… e.g. “do a backflip”" enterkeyhint="send">
+      <button id="chatmic" type="button" class="tool" aria-pressed="false" aria-label="Talk with microphone">Mic</button>
+      <button type="submit" class="send">Send</button>
+    </form>
+    <div id="voicebig">
+      <button id="voicemic" type="button" aria-pressed="false">Tap to talk</button>
+      <p id="voicestatus" aria-live="polite">Tap the button and talk to NOVA.</p>
+    </div>
+  </section>
   <nav id="poses">
     <div class="row moods" role="group" aria-label="Mood">
       <button data-mood="flirty" class="on">Flirty</button>
@@ -75,6 +107,7 @@
     </div>
     <div class="row">
       <button class="tool" id="menubtn">Menu</button>
+      <button class="tool" id="chatbtn" aria-controls="chat">Chat</button>
       <button class="tool" id="outfitbtn">Outfit</button>
       <button class="tool" id="arcam">AR camera</button>
       <button class="tool" id="observe">Observer</button>
@@ -97,6 +130,6 @@
   </nav>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=9"></script>
+<script type="module" src="./app.js?v=10"></script>
 </body>
 </html>
