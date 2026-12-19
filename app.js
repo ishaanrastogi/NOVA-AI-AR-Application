@@ -694,6 +694,15 @@ class SpringBone {
     const lim = this.max * Math.min(1.5, PHYS.body.intensity);
     if (ang > lim) { const q = new T.Quaternion().setFromUnitVectors(axis, dir); const w = lim / ang; q.slerp(new T.Quaternion(), 1 - w); dir.copy(axis).applyQuaternion(q); ang = lim; }
     this.p.copy(head).addScaledVector(dir, this.len);
+    if (this.mid) {   // centre-plane boundary: the two sides may press softly together but never pass the sternum line
+      const n = V3(1, 0, 0).transformDirection(root.matrixWorld), side = Math.sign(goal.clone().sub(head).dot(n)) || 1;
+      const inward = -side * this.p.clone().sub(goal).dot(n), soft = 0.0015;
+      if (inward > soft) {
+        this.p.addScaledVector(n, side * (inward - soft));
+        const vin = -side * this.v.dot(n); if (vin > 0) this.v.addScaledVector(n, side * vin * 1.0);
+        dir.copy(this.p).sub(head).normalize(); this.p.copy(head).addScaledVector(dir, this.len);
+      }
+    }
     if (PHYS.body.intensity <= 0.001) return;
     const qw = new T.Quaternion().setFromUnitVectors(axis, dir);
     const pq = b.parent.getWorldQuaternion(new T.Quaternion()), bw = pq.clone().multiply(this.lq);
@@ -701,7 +710,7 @@ class SpringBone {
   }
 }
 const SPRINGS = [];
-for (const n of ['breast_L', 'breast_R']) { const b = bone(n); if (b) SPRINGS.push(new SpringBone(b, 0.09, 4, 1.0)); }
+for (const n of ['breast_L', 'breast_R']) { const b = bone(n); if (b) { const sp = new SpringBone(b, 0.09, 4, 1.0); sp.mid = true; SPRINGS.push(sp); } }
 for (const n of ['thigh_jiggle_L', 'thigh_jiggle_R']) { const b = bone(n); if (b) SPRINGS.push(new SpringBone(b, 0.06, 3, 1.2)); }
 // thighs: point springs whose lag (≤ 3 mm) displaces the inner/outer thigh in the skin shader
 const THJ = ['L', 'R'].map(n => ({n, b: bone('upperleg02.' + n), k: bone('lowerleg01.' + n), p: V3(), v: V3(), init: false}));
