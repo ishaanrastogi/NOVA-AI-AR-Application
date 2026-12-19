@@ -60,3 +60,8 @@ body.menu nav,body.menu #hint,body.menu header h1{display:none}
 .outfits{display:none;background:var(--glass);border:1px solid #38e0ff55;border-radius:16px;padding:4px;gap:4px;width:auto;backdrop-filter:blur(10px)}
 .outfits.open{display:flex}
 .outfits button.on,.menu-card [data-outfit].on{background:var(--cyan);color:#06121a;box-shadow:0 0 16px #38e0ff88}
+
+#cam.mirror{transform:scaleX(-1)}
+.obs-only{display:none}
+body.observer .obs-only{display:inline-block}
+body.observer #observe{border-color:var(--cyan);color:#fff}

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 4 29 27H3z%22 fill=%22%23ff3fa4%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./styles.css?v=4">
+<link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -28,6 +28,7 @@
       <div class="start">
         <button data-start="camera" class="primary">Start AR camera</button>
         <button data-start="xr" id="startxr" class="primary alt" hidden>Full AR (place on floor)</button>
+        <button data-start="observer" class="primary alt">Observer mode (she watches &amp; listens)</button>
         <button data-start="studio">Studio mode</button>
       </div>
       <p class="label">Mood</p>
@@ -46,7 +47,7 @@
       <div class="row small">
         <button id="menuvoice" class="tool">Voice: off</button>
       </div>
-      <p class="help">AR camera uses your rear camera — allow access when asked. NOVA spots objects around you and comments on them. Drag to spin her, tap her hair or chains.</p>
+      <p class="help">AR camera uses your rear camera. Observer mode uses your front camera and microphone: wave, smile, or say “Hello NOVA” — allow access when asked. NOVA spots objects around you and comments on them. Drag to spin her, tap her hair or chains.</p>
     </div>
   </section>
   <aside id="tuner" aria-label="Physics settings"></aside>
@@ -61,6 +62,9 @@
       <button class="tool" id="menubtn">Menu</button>
       <button class="tool" id="outfitbtn">Outfit</button>
       <button class="tool" id="arcam">AR camera</button>
+      <button class="tool" id="observe">Observer</button>
+      <button class="tool obs-only" id="flip">Flip camera</button>
+      <button class="tool obs-only" id="listen">Mic: off</button>
       <span id="xrslot"></span>
       <button class="tool" id="voice">Voice: off</button>
       <button class="tool" data-pose="bye">Wave</button>
@@ -76,6 +80,6 @@
   </nav>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=4"></script>
+<script type="module" src="./app.js?v=5"></script>
 </body>
 </html>

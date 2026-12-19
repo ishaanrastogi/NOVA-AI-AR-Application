@@ -794,7 +794,7 @@ gui.add({reset() { const d = JSON.parse(JSON.stringify(DEF)); for (const k of Ob
 window.__nova = {MOOD, setMood, say, react, GAZE, poke, HANDPOSE, ARM, CHAINS, SPRINGS, timer, renderer, scene, PHYS, TURN, EXPRESSION, setPose, applyQuality, frame, camera, controls, setMorph, face};
 
 /* =================================================================== AR camera mode, WebXR, speech, object commentary */
-const MODE = {ar: 'off'}; window.__nova.MODE = MODE;          // 'off' (studio) | 'camera' (phone camera behind the canvas) | 'xr' (WebXR immersive AR)
+const MODE = {ar: 'off', facing: 'user'}; window.__nova.MODE = MODE;          // 'off' (studio) | 'camera' (phone camera behind the canvas) | 'xr' (WebXR immersive AR)
 const video = $('cam');
 const envObjects = () => scene.children.filter(o => o !== root && !o.isLight && o !== shadowCatcher && o !== key.target && o !== rimP.target && o !== rimC.target);
 function setStudio(on) {
@@ -805,11 +805,17 @@ function setStudio(on) {
   shadowCatcher.material.opacity = 0.55; shadowCatcher.visible = on;   // no ground shadow over the real camera image
   document.body.classList.toggle('ar', !on);
 }
+async function openCamera(facing) {
+  const old = video.srcObject; if (old) old.getTracks().forEach(t => t.stop());
+  const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: facing}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
+  video.srcObject = stream; await video.play(); MODE.facing = facing;
+  video.classList.toggle('mirror', facing === 'user');
+}
 async function toggleCamera() {
   if (MODE.ar === 'camera') { stopCamera(); return; }
+  if (MODE.ar === 'observer') stopObserver();
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
-    video.srcObject = stream; await video.play();
+    await openCamera('environment');
     MODE.ar = 'camera'; setStudio(false); $('arcam').classList.add('on'); $('arcam').textContent = 'Studio mode';
     camera.position.set(0, 1.25, 3.6); controls.target.set(0, 0.95, 0); controls.update();
     startDetection();
@@ -848,7 +854,7 @@ function arFrame() {
 }
 // speech + subtitle bubble
 const SPEECH = {on: false, muted: true, last: 0, voice: null};
-function pickVoice() { const vs = speechSynthesis.getVoices(); SPEECH.voice = vs.find(v => /samantha|female|zira|aria|jenny|google uk english female|karen|moira/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null; }
+function pickVoice() { const vs = speechSynthesis.getVoices(); SPEECH.voice = vs.find(v => /en-US/i.test(v.lang) && /samantha|ava|allison|susan|zira|aria|jenny|google us english|female/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs.find(v => /samantha|female|zira|aria|jenny|google uk english female|karen|moira/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null; }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 let bubbleT = null;
 function bubble(text) { const b = $('bubble'); b.textContent = text; b.classList.add('show'); clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('show'), 4200); }
@@ -917,7 +923,7 @@ async function startDetection() {
 }
 function stopDetection() { clearInterval(DET.timer); DET.timer = null; $('detect').textContent = ''; }
 async function detectOnce() {
-  if (MODE.ar !== 'camera' || !DET.model || video.readyState < 2 || document.hidden) return;
+  if ((MODE.ar !== 'camera' && MODE.ar !== 'observer') || !DET.model || video.readyState < 2 || document.hidden) return;
   let preds = []; try { preds = await DET.model.detect(video, 6, 0.6); } catch (e) { return; }
   const now = performance.now(); if (now - SPEECH.last < 12000 || SPEECH.on) return;          // global cooldown
   const fresh = preds.filter(p => now - (DET.seen[p.class] || -1e9) > 90000);                 // don't repeat an object for 90 s
@@ -937,8 +943,121 @@ function setOutfit(name, speak) {
   });
   for (const c of CHAINS) c.reset();
   document.querySelectorAll('button[data-outfit]').forEach(b => b.classList.toggle('on', b.dataset.outfit === name));
+  if (speak && MODE.ar === 'observer') return say(line('outfit'));
   if (speak) say(pick({flirty: ['Ooh, you picked this one? Good taste.', 'How do I look?'], happy: ['A new outfit! I love it!', 'Yay, change of style!'], sad: ['Oh… a new outfit. Thank you.', 'It does feel a bit nicer.'], seduced: ['Mm. You like me in this?', 'Better?']}[MOOD.name]));
 }
+/* ---------------- Observer mode: NOVA stays put, watches you (face, hands, smile) and listens for commands ---------------- */
+const OBS = {vision: null, loading: false, raf: 0, last: 0, cool: {}, wave: [], smileT: 0, faceSeen: 0, rec: null, listening: false};
+function cooldown(key, ms) { const now = performance.now(); if (now - (OBS.cool[key] || -1e9) < ms || now - SPEECH.last < 3500) return false; OBS.cool[key] = now; return true; }
+const OBS_LINES = {
+  hello: {flirty: 'Hey there, handsome. Missed me?', happy: 'Hi! Oh my gosh, hi!', sad: 'Oh… hi. I’m glad it’s you.', seduced: 'Mm, hello you.'},
+  wave: {flirty: 'Oh hey, I see you waving! What’s up?', happy: 'Hiii! Waving right back at you!', sad: 'Hey… waving back.', seduced: 'Mm, hi there. Come closer.'},
+  smile: {flirty: 'Ooh, that smile? Dangerous.', happy: 'Your smile just made my day!', sad: 'You smiling… that actually helps.', seduced: 'Keep smiling at me like that.'},
+  face: {flirty: 'Whoa, looking right at me, huh?', happy: 'There you are! I can see you!', sad: 'Oh, you’re here. Hi.', seduced: 'I see you watching me.'},
+  thumb: {flirty: 'Thumbs up? I’ll take that as a compliment.', happy: 'Yes! Thumbs up right back!', sad: 'Thanks… I needed that.', seduced: 'Approved? Good.'},
+  peace: {flirty: 'Peace sign! Cute.', happy: 'Peace and love, baby!', sad: 'Peace… yeah, that sounds nice.', seduced: 'Peace. And quiet. Just us.'},
+  point: {flirty: 'What are you pointing at? Me?', happy: 'Ooh, what is it? Show me!', sad: 'What’s up there?', seduced: 'Pointing… at me, I hope.'},
+  love: {flirty: 'Aww, love you too. Maybe.', happy: 'Love you too!', sad: 'That… means a lot.', seduced: 'Careful. I might fall for you.'},
+  close: {flirty: 'Whoa, getting close! Hi!', happy: 'Hello up close!', sad: 'You came closer… thank you.', seduced: 'Closer… I like that.'},
+  how: {flirty: 'Better now that you’re here.', happy: 'I’m amazing! How are you?', sad: 'Honestly? A little down. But better with you.', seduced: 'Feeling… very relaxed.'},
+  name: {flirty: 'I’m NOVA. Don’t forget it.', happy: 'I’m NOVA, your AI bestie!', sad: 'I’m NOVA.', seduced: 'NOVA. Say it slowly.'},
+  outfit: {flirty: 'Wait—hold on, did you just switch my outfit? I love it!', happy: 'New outfit! Love it!', sad: 'A new outfit… thank you.', seduced: 'You like me in this?'},
+  bye: {flirty: 'Leaving already? Come back soon.', happy: 'Bye bye! See you soon!', sad: 'Oh… bye. Come back, okay?', seduced: 'Don’t keep me waiting.'},
+};
+const line = k => OBS_LINES[k][MOOD.name];
+async function loadVision() {
+  if (OBS.vision || OBS.loading) return OBS.vision; OBS.loading = true; $('detect').textContent = 'Loading vision…';
+  try {
+    const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs');
+    const fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');
+    const base = 'https://storage.googleapis.com/mediapipe-models/';
+    const [face, gest] = await Promise.all([
+      V.FaceLandmarker.createFromOptions(fs, {baseOptions: {modelAssetPath: base + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU'}, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true}),
+      V.GestureRecognizer.createFromOptions(fs, {baseOptions: {modelAssetPath: base + 'gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate: 'GPU'}, runningMode: 'VIDEO', numHands: 1})]);
+    OBS.vision = {face, gest};
+  } catch (e) { console.warn('vision unavailable', e); }
+  OBS.loading = false; $('detect').textContent = OBS.vision ? 'Watching you' : 'Vision unavailable'; return OBS.vision;
+}
+function visionLoop() {
+  OBS.raf = requestAnimationFrame(visionLoop);
+  const now = performance.now(); if (!OBS.vision || video.readyState < 2 || now - OBS.last < 90) return; OBS.last = now;
+  const mirror = MODE.facing === 'user';
+  try {
+    const f = OBS.vision.face.detectForVideo(video, now);
+    if (f.faceLandmarks && f.faceLandmarks.length) {
+      const lm = f.faceLandmarks[0], nose = lm[1]; let x = nose.x * 2 - 1, y = -(nose.y * 2 - 1); if (mirror) x = -x;
+      // the person is in front of the screen: NOVA looks out toward where their face is
+      GAZE.ndc.set(x * 0.9, y * 0.7 + 0.15); GAZE.t = now / 1000;
+      if (!OBS.faceSeen) { OBS.faceSeen = now; if (cooldown('face', 30000)) say(line('face')); }
+      const bs = {}; (f.faceBlendshapes[0] || {categories: []}).categories.forEach(c => { bs[c.categoryName] = c.score; });
+      const smile = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) / 2;
+      if (smile > 0.55) { face.pokeT = 1.2; if (++OBS.smileT > 4 && cooldown('smile', 20000)) say(line('smile')); } else OBS.smileT = 0;
+      const width = Math.abs(lm[454].x - lm[234].x);
+      if (width > 0.55 && cooldown('close', 25000)) { say(line('close')); face.pokeT = 1.5; }
+    } else if (OBS.faceSeen && now - OBS.faceSeen > 8000) OBS.faceSeen = 0;
+    const g = OBS.vision.gest.recognizeForVideo(video, now);
+    if (g.gestures && g.gestures.length) {
+      const name = g.gestures[0][0].categoryName, score = g.gestures[0][0].score, wrist = g.landmarks[0][0];
+      if (name === 'Open_Palm' && score > 0.6) {
+        OBS.wave.push({x: wrist.x, t: now}); OBS.wave = OBS.wave.filter(w => now - w.t < 1500);
+        const xs = OBS.wave.map(w => w.x), span = Math.max(...xs) - Math.min(...xs);
+        let turns = 0; for (let i = 2; i < xs.length; i++) if ((xs[i] - xs[i - 1]) * (xs[i - 1] - xs[i - 2]) < 0) turns++;
+        if (span > 0.08 && turns >= 2 && cooldown('wave', 9000)) { waveBack(); say(line('wave')); OBS.wave = []; }
+      }
+      const map = {Thumb_Up: 'thumb', Victory: 'peace', Pointing_Up: 'point', ILoveYou: 'love'};
+      if (map[name] && score > 0.7 && cooldown(map[name], 15000)) { say(line(map[name])); face.pokeT = 1.2; }
+    }
+  } catch (e) { /* skip a frame */ }
+}
+function waveBack() { setPose('bye'); setTimeout(() => { if (poseName === 'bye') setPose('idle'); }, 3200); }
+// voice commands (Web Speech API speech recognition)
+function startListening() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { bubble('Voice commands aren’t supported in this browser — try Chrome or Safari.'); return; }
+  if (OBS.rec) return;
+  const r = new SR(); r.lang = 'en-US'; r.continuous = true; r.interimResults = false;
+  r.onresult = e => { const t = e.results[e.results.length - 1][0].transcript.toLowerCase().trim(); command(t); };
+  r.onend = () => { if (OBS.listening) try { r.start(); } catch (e) {} };
+  r.onerror = e => { if (e.error === 'not-allowed') { OBS.listening = false; bubble('Allow microphone access so I can hear you.'); } };
+  OBS.rec = r; OBS.listening = true; try { r.start(); } catch (e) {}
+  $('listen').classList.add('on'); $('listen').textContent = 'Mic: on';
+}
+function stopListening() { OBS.listening = false; if (OBS.rec) try { OBS.rec.stop(); } catch (e) {} OBS.rec = null; if ($('listen')) { $('listen').classList.remove('on'); $('listen').textContent = 'Mic: off'; } }
+function command(t) {
+  if (SPEECH.on) return;                         // ignore her own voice
+  const has = (...w) => w.some(x => t.includes(x));
+  if (has('hello', 'hi nova', 'hey nova', 'hi', 'hey')) { waveBack(); return say(line('hello')); }
+  if (has('how are you', 'how you doing')) return say(line('how'));
+  if (has('your name', 'who are you')) return say(line('name'));
+  for (const m of ['flirty', 'happy', 'sad', 'seduced']) if (t.includes(m)) { setMood(m, false); return say(OBS_LINES.hello[m]); }
+  if (has('qipao', 'chinese dress')) return setOutfit('qipao', true);
+  if (has('gown', 'evening dress')) return setOutfit('gown', true);
+  if (has('latex', 'original outfit')) return setOutfit('latex', true);
+  if (has('change outfit', 'change your outfit', 'change clothes', 'new outfit')) { const o = ['latex', 'qipao', 'gown']; return setOutfit(o[(o.indexOf(OUTFIT.name) + 1) % 3], true); }
+  if (has('wave')) { waveBack(); return say(line('wave')); }
+  if (has('spin', 'twirl', 'turn around')) { setPose('twirl'); return say('Like this?'); }
+  if (has('smile')) { face.pokeT = 2.5; return say('Like this?'); }
+  if (has('bye', 'goodbye', 'see you')) { waveBack(); return say(line('bye')); }
+  if (has('nova')) return say(pick(LINES[MOOD.name].mood));
+}
+window.__nova.loadVision = loadVision; window.__nova.command = t => command(t);
+async function startObserver() {
+  if (MODE.ar === 'camera') stopCamera();
+  try { await openCamera(MODE.facing || 'user'); } catch (e) { bubble('Allow camera access so I can see you.'); return; }
+  MODE.ar = 'observer'; setStudio(false); document.body.classList.add('observer');
+  setPose('idle'); TURN.yaw = 0; TURN.vel = 0; controls.enabled = false;             // stationary: she stays exactly where she is
+  camera.position.set(0, 1.2, 3.3); controls.target.set(0, 1.0, 0); controls.update();
+  if (SPEECH.muted) toggleVoice();
+  startListening(); startDetection();
+  await loadVision(); cancelAnimationFrame(OBS.raf); visionLoop();
+  say(line('hello'));
+}
+function stopObserver() {
+  cancelAnimationFrame(OBS.raf); stopListening(); stopDetection(); controls.enabled = true; document.body.classList.remove('observer');
+  const st = video.srcObject; if (st) st.getTracks().forEach(t => t.stop()); video.srcObject = null; video.classList.remove('mirror');
+  MODE.ar = 'off'; setStudio(true); resetView();
+}
+async function flipCamera() { if (MODE.ar !== 'observer' && MODE.ar !== 'camera') return; try { await openCamera(MODE.facing === 'user' ? 'environment' : 'user'); } catch (e) {} }
 function setMood(name, speak) {
   MOOD.name = name; EXPRESSION.preset = MOODS[name].expr;
   document.querySelectorAll('button[data-mood]').forEach(b => b.classList.toggle('on', b.dataset.mood === name));
@@ -950,12 +1069,13 @@ function setMood(name, speak) {
 // main menu: shown on load and from the Menu button; starting from a tap also unlocks speech on phones
 function showMenu(on) {
   document.body.classList.toggle('menu', on); $('menu').setAttribute('aria-hidden', on ? 'false' : 'true');
-  if (on) { if (MODE.ar === 'camera') stopCamera(); const xs = renderer.xr.getSession && renderer.xr.getSession(); if (xs) xs.end(); controls.autoRotate = true; controls.autoRotateSpeed = 0.6; }
+  if (on) { if (MODE.ar === 'camera') stopCamera(); if (MODE.ar === 'observer') stopObserver(); const xs = renderer.xr.getSession && renderer.xr.getSession(); if (xs) xs.end(); controls.autoRotate = true; controls.autoRotateSpeed = 0.6; }
   else controls.autoRotate = false;
 }
 function startFrom(kind) {
   showMenu(false); resetView();
   if (kind === 'camera') toggleCamera();
+  if (kind === 'observer') startObserver();
   if (kind === 'xr' && $('xrbtn')) $('xrbtn').click();
   if (kind === 'studio' && 'speechSynthesis' in window && !SPEECH.muted) say(pick(LINES[MOOD.name].hello));
 }
@@ -967,6 +1087,9 @@ $('overlay').addEventListener('click', e => {
   if (b.id === 'outfitbtn') $('outfits').classList.toggle('open');
   if (b.dataset.start) startFrom(b.dataset.start);
   if (b.id === 'menubtn') showMenu(true);
+  if (b.id === 'observe') { if (MODE.ar === 'observer') stopObserver(); else startObserver(); }
+  if (b.id === 'flip') flipCamera();
+  if (b.id === 'listen') { if (OBS.listening) stopListening(); else startListening(); }
   if (b.id === 'menuvoice') { toggleVoice(); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; b.classList.toggle('on', !SPEECH.muted); }
 });
 $('poses').addEventListener('click', e => {
