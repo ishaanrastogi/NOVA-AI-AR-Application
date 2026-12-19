@@ -173,6 +173,9 @@ skinMat.normalScale.set(0.7, 0.7);
 if (meshes.Sleeves) upgrade(meshes.Sleeves, {envMapIntensity: 0.6}, {rim: 0.25});
 const LATEX = {color: C('#060508'), roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.75, specularIntensity: 0.25};
 for (const n of ['Top_CropTurtleneck', 'Skirt']) if (meshes[n]) upgrade(meshes[n], {...LATEX, side: T.FrontSide}, {rim: 0.16});
+root.traverse(o => { if (!o.isMesh || !o.material) return; const n = o.material.name;
+  if (n === 'Qipao_Satin' || n === 'Gown_Velvet') upgrade(o, {roughness: n === 'Gown_Velvet' ? 0.38 : 0.3, sheen: 0.5, sheenColor: C(n === 'Gown_Velvet' ? '#7a2a4a' : '#3a3240'), sheenRoughness: 0.4, clearcoat: 0.25, clearcoatRoughness: 0.3, envMapIntensity: 0.6, side: T.DoubleSide}, {rim: 0.12});
+  if (n === 'Qipao_Trim' || n === 'Qipao_Knot') upgrade(o, {roughness: 0.35, clearcoat: 0.4, envMapIntensity: 0.6}, {rim: 0.06}); });
 if (meshes.Brief) upgrade(meshes.Brief, {color: C('#0a090c'), roughness: 0.45, sheen: 0.3, sheenColor: C('#2a2630')}, {rim: 0.05});
 if (meshes.NOVA_Print) { meshes.NOVA_Print.material.emissiveIntensity = 2.2; meshes.NOVA_Print.castShadow = false; }
 for (const n of ['Belt', 'Sleeve_Straps', 'Thigh_Straps', 'Holster']) if (meshes[n]) upgrade(meshes[n], {clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 1.1}, {rim: 0.22});
@@ -349,8 +352,9 @@ class SpringChain {
 const chainOf = (prefix) => { const out = []; for (let k = 0; k < 9; k++) { const b = bone(prefix + k); if (!b) break; out.push(b); } return out; };
 const CHAINS = [];
 const HAIR_CHAIN_COL = HAIR_COL;
-for (const r of ['hair_front_', 'hair_side_', 'hair_back_']) for (let i = 1; i <= 12; i++) { const bs = chainOf(r + String(i).padStart(2, '0') + '_'); if (bs.length) CHAINS.push(new SpringChain(bs, 'hair', HAIR_CHAIN_COL)); }
-for (let i = 1; i <= 12; i++) { const bs = chainOf('skirt_' + String(i).padStart(2, '0') + '_'); if (bs.length) CHAINS.push(new SpringChain(bs, 'cloth', SOFTCOL)); }
+// discover every chain root in the rig: hair_*_NN_0 (hair), gown_NN_0 (gown hem)
+const chainRoots = []; root.traverse(o => { if (o.isBone && /^(hair_.+_\d\d|gown_\d\d)_0$/.test(o.name)) chainRoots.push(o.name.slice(0, -1)); });
+for (const pre of chainRoots) { const bs = chainOf(pre); if (bs.length) CHAINS.push(new SpringChain(bs, pre.startsWith('gown') ? 'cloth' : 'hair', pre.startsWith('gown') ? SOFTCOL : HAIR_CHAIN_COL)); }
 for (let i = 1; i <= 3; i++) { const bs = []; for (let k = 1; k <= 3; k++) { const b = bone(`chain_0${i}_0${k}`); if (b) bs.push(b); } if (i === 3 && bone('tag_01')) bs.push(bone('tag_01'));
   if (bs.length) CHAINS.push(new SpringChain(bs, 'acc', SOFTCOL, 0.05)); }
 function stepSprings(dt) { const sub = 2; for (let s = 0; s < sub; s++) for (const c of CHAINS) c.update(dt / sub); }
@@ -920,6 +924,21 @@ async function detectOnce() {
   if (!fresh.length || Math.random() < 0.3) return;
   const p = fresh.sort((a, b) => b.score - a.score)[0]; DET.seen[p.class] = now; react(p.class);
 }
+const OUTFIT = {name: 'latex'}; window.__nova.OUTFIT = OUTFIT; window.__nova.setOutfit = (n, sp) => setOutfit(n, sp);
+const OUTFIT_LABEL = {latex: 'Latex set', qipao: 'Qipao', gown: 'Backless gown'};
+const BOOTS = /^Boot/;
+function setOutfit(name, speak) {
+  OUTFIT.name = name;
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const tag = o.userData.outfit || (o.parent && o.parent.userData.outfit);
+    if (tag) o.visible = tag === name;
+    if (BOOTS.test(o.name)) o.visible = name !== 'gown';
+  });
+  for (const c of CHAINS) c.reset();
+  document.querySelectorAll('button[data-outfit]').forEach(b => b.classList.toggle('on', b.dataset.outfit === name));
+  if (speak) say(pick({flirty: ['Ooh, you picked this one? Good taste.', 'How do I look?'], happy: ['A new outfit! I love it!', 'Yay, change of style!'], sad: ['Oh… a new outfit. Thank you.', 'It does feel a bit nicer.'], seduced: ['Mm. You like me in this?', 'Better?']}[MOOD.name]));
+}
 function setMood(name, speak) {
   MOOD.name = name; EXPRESSION.preset = MOODS[name].expr;
   document.querySelectorAll('button[data-mood]').forEach(b => b.classList.toggle('on', b.dataset.mood === name));
@@ -944,6 +963,8 @@ if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSuppo
 $('overlay').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mood) setMood(b.dataset.mood, !document.body.classList.contains('menu'));
+  if (b.dataset.outfit) setOutfit(b.dataset.outfit, !document.body.classList.contains('menu'));
+  if (b.id === 'outfitbtn') $('outfits').classList.toggle('open');
   if (b.dataset.start) startFrom(b.dataset.start);
   if (b.id === 'menubtn') showMenu(true);
   if (b.id === 'menuvoice') { toggleVoice(); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; b.classList.toggle('on', !SPEECH.muted); }
@@ -989,7 +1010,7 @@ addEventListener('keydown', e => { const m = {1: 'speak', 2: 'think', 3: 'listen
 const fontsReady = document.fonts ? Promise.race([Promise.all([document.fonts.load('800 40px Orbitron'), document.fonts.load('700 40px "Noto Sans JP"', '未来')]), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve();
 await fontsReady.catch(() => {});
 buildSigns(); applyQuality(Math.min(innerWidth, innerHeight) < 700 ? 'lite' : 'hd'); setLoad(''); document.body.classList.add('ready');
-setMood('flirty', false); showMenu(true);
+setMood('flirty', false); setOutfit('latex', false); showMenu(true);
 renderer.setAnimationLoop(frame);
 })();
 }

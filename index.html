@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 4 29 27H3z%22 fill=%22%23ff3fa4%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./styles.css?v=3">
+<link rel="stylesheet" href="./styles.css?v=4">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -37,6 +37,12 @@
         <button data-mood="happy">Happy</button>
         <button data-mood="seduced">Seduced</button>
       </div>
+      <p class="label">Outfit</p>
+      <div class="row moods" role="group" aria-label="Outfit">
+        <button data-outfit="latex" class="on">Latex set</button>
+        <button data-outfit="qipao">Qipao</button>
+        <button data-outfit="gown">Backless gown</button>
+      </div>
       <div class="row small">
         <button id="menuvoice" class="tool">Voice: off</button>
       </div>
@@ -53,6 +59,7 @@
     </div>
     <div class="row">
       <button class="tool" id="menubtn">Menu</button>
+      <button class="tool" id="outfitbtn">Outfit</button>
       <button class="tool" id="arcam">AR camera</button>
       <span id="xrslot"></span>
       <button class="tool" id="voice">Voice: off</button>
@@ -61,9 +68,14 @@
       <button class="tool" id="tune">Physics</button>
       <button class="tool" id="reset">Reset</button>
     </div>
+    <div class="row outfits" id="outfits" role="group" aria-label="Outfit">
+      <button data-outfit="latex" class="on">Latex set</button>
+      <button data-outfit="qipao">Qipao</button>
+      <button data-outfit="gown">Backless gown</button>
+    </div>
   </nav>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=3"></script>
+<script type="module" src="./app.js?v=4"></script>
 </body>
 </html>

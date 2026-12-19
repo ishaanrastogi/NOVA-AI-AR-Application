@@ -56,3 +56,7 @@ body.menu nav,body.menu #hint,body.menu header h1{display:none}
 .menu-card .tool.on{border-color:var(--cyan);color:#fff;box-shadow:0 0 12px #38e0ff55}
 .menu-card button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .help{margin:12px 4px 0;font-size:12px;line-height:1.5;color:#b8a8dc}
+
+.outfits{display:none;background:var(--glass);border:1px solid #38e0ff55;border-radius:16px;padding:4px;gap:4px;width:auto;backdrop-filter:blur(10px)}
+.outfits.open{display:flex}
+.outfits button.on,.menu-card [data-outfit].on{background:var(--cyan);color:#06121a;box-shadow:0 0 16px #38e0ff88}
