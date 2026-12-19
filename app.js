@@ -635,6 +635,7 @@ function thighSprings(dt) {
 // Horizontal drag rotates the character with real angular velocity (so hair, skirt and chains feel the
 // acceleration); vertical drag tilts the camera; pinch / wheel zooms. Release lets her coast to a stop.
 const TURN = {yaw: 0, vel: 0, drag: false, lx: 0, ly: 0, lt: 0};
+window.__TURN = TURN;
 controls.enableRotate = false;
 const sph = new T.Spherical();
 function camPitch(dy) {
@@ -750,7 +751,13 @@ function applyQuality(q) {
 }
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.fov = w < h ? 40 : 30; camera.updateProjectionMatrix();
+  camera.aspect = w / h; camera.fov = w < h ? 40 : 30;
+  // on wide screens the menu card sits on the left, so frame NOVA a little to the right while it is open
+  const inMenu = document.body.classList.contains('menu') && !renderer.xr.isPresenting;
+  if (inMenu && w >= 900 && h >= 600 && w > h) camera.setViewOffset(w, h, -w * 0.15, 0, w, h);   // laptop: card on the left
+  else if (inMenu && w > h && h <= 520) camera.setViewOffset(w, h, w * 0.22, 0, w, h);   // phone landscape: card on the right
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
   if (composer) { const s = renderer.getDrawingBufferSize(new T.Vector2()); composer.setSize(s.x, s.y); }
 }
 new ResizeObserver(() => resize()).observe(stage);
@@ -1077,6 +1084,7 @@ function showMenu(on) {
   document.body.classList.toggle('menu', on); $('menu').setAttribute('aria-hidden', on ? 'false' : 'true');
   if (on) { if (MODE.ar === 'camera') stopCamera(); if (MODE.ar === 'observer') stopObserver(); const xs = renderer.xr.getSession && renderer.xr.getSession(); if (xs) xs.end(); controls.autoRotate = true; controls.autoRotateSpeed = 0.6; }
   else controls.autoRotate = false;
+  resize();
 }
 function startFrom(kind) {
   showMenu(false); resetView();
@@ -1142,4 +1150,20 @@ buildSigns(); applyQuality(Math.min(innerWidth, innerHeight) < 700 ? 'lite' : 'h
 setMood('flirty', false); setOutfit('latex', false); showMenu(true);
 renderer.setAnimationLoop(frame);
 })();
+}
+
+/* ---------------- installable web app (Chrome "Install app" / Add to Home screen) ---------------- */
+{
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  if (standalone()) document.body.classList.add('standalone');
+  let deferred = null; const btn = document.getElementById("installbtn");
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (btn) btn.hidden = false; });
+  addEventListener('appinstalled', () => { deferred = null; if (btn) btn.hidden = true; document.body.classList.add('standalone'); });
+  if (btn) btn.addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch (e) {} deferred = null; btn.hidden = true; });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  // keep the screen awake while NOVA is in AR or observer mode
+  let lock = null;
+  const wake = async on => { try { if (on && 'wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!on && lock) { await lock.release(); lock = null; } } catch (e) {} };
+  new MutationObserver(() => wake(document.body.classList.contains('ar') || document.body.classList.contains('observer'))).observe(document.body, {attributes: true, attributeFilter: ['class']});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(document.body.classList.contains('ar') || document.body.classList.contains('observer')); });
 }
