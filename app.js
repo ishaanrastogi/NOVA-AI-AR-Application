@@ -86,6 +86,7 @@ function enhance(mat, o = {}) {
     fs = fs.replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimStr; uniform vec3 keyDir; uniform vec3 rimDir; uniform vec3 rimCol; uniform vec3 keyCol;')
            .replace('void main() {', 'void main() {\n float netLine = 0.0;');
     if (o.net) fs = fs.replace('#include <map_fragment>', `#include <map_fragment>
+      #ifndef NO_NET
       if (vNet.x < 40.0) {
         vec2 g = vec2(vNet.x + vNet.y, vNet.x - vNet.y) / 0.0135;
         vec2 aa = fwidth(g) * 0.9 + 1e-4; vec2 f = abs(fract(g) - 0.5);
@@ -93,7 +94,8 @@ function enhance(mat, o = {}) {
         float line = max(l.x, l.y); line = mix(line, 0.26, smoothstep(0.12, 0.4, max(aa.x, aa.y)));
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.95, 0.87, 0.9), vec3(0.03, 0.02, 0.035), line);
         netLine = line;
-      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.75, netLine);');
+      }
+      #endif`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.75, netLine);');
     fs = fs.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 Vd = normalize(vViewPosition);
         float fr = pow(1.0 - saturate(dot(normal, Vd)), 3.0);
@@ -257,7 +259,7 @@ const FRONT = V3(0, 0, -1);
       const patch = new T.Mesh(new T.PlaneGeometry(0.03, 0.048), new T.MeshStandardMaterial({map: canvasTex(tagCanvas()), roughness: 0.6, emissive: new T.Color(1, 1, 1), emissiveIntensity: 0.3}));
       patch.material.emissiveMap = patch.material.map;
       const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(V3(), hit.n.clone().negate(), V3(0, 1, 0)));
-      attachRest(patch, ua, hit.p.clone().addScaledVector(hit.n, 0.002), q);
+      patch.userData.outfit = 'latex'; attachRest(patch, ua, hit.p.clone().addScaledVector(hit.n, 0.002), q);
     }
   }
 }
@@ -402,7 +404,7 @@ for (const n of ['L', 'R']) {
     cu: REST.get(U).lq.clone(), cf: REST.get(F).lq.clone(), tu: new T.Quaternion(), tf: new T.Quaternion(), restF,
     Tw: bone('forearm_twist.' + n), twLq: bone('forearm_twist.' + n) ? REST.get(bone('forearm_twist.' + n)).lq.clone() : null, twA: 0, twT: 0};
 }
-const HANDPOSE = {curl: 1, wrist: 0.12, palmTwist: 0, pron: 2.2, dev: -0.4};
+const HANDPOSE = {curl: 1, wrist: 0.12, palmTwist: 0, pron: 1.4, dev: -0.15};
 const HAND = {};
 for (const n of ['L', 'R']) {
   const fingers = [];
@@ -419,7 +421,7 @@ function solveArm(n, t) {
   const E = S.clone().addScaledVector(u, a * cosA).addScaledVector(pv, a * sinA), Wp = S.clone().addScaledVector(u, d);
   const sg_ = n === 'R' ? -1 : 1, dirU = E.clone().sub(S).normalize();
   // natural palm-in hang: the pronation is shared by the shoulder roll (40 %), the forearm (30 %) and forearm_twist (30 %)
-  const Du = new T.Quaternion().setFromAxisAngle(dirU, sg_ * HANDPOSE.pron * 0.4).multiply(new T.Quaternion().setFromUnitVectors(A.restU, dirU));
+  const Du = new T.Quaternion().setFromAxisAngle(dirU, sg_ * HANDPOSE.pron * 0.65).multiply(new T.Quaternion().setFromUnitVectors(A.restU, dirU));
   const y = Wp.clone().sub(E).normalize().negate(), palm = V3(...t.palm).multiplyScalar(n === 'R' ? 1 : -1);
   palm.addScaledVector(y, -palm.dot(y)).normalize().applyAxisAngle(y, (n === 'R' ? -1 : 1) * HANDPOSE.palmTwist);
   const x = palm, z = V3().crossVectors(x, y);
@@ -429,7 +431,7 @@ function solveArm(n, t) {
   const dirF = y.clone().negate(), Dsw = new T.Quaternion().setFromUnitVectors(A.restF.clone().applyQuaternion(Du), dirF).multiply(Du);
   const qt = Dfull.clone().multiply(Dsw.clone().invert()); let ang = 2 * Math.atan2(qt.x * dirF.x + qt.y * dirF.y + qt.z * dirF.z, qt.w);
   ang = Math.atan2(Math.sin(ang), Math.cos(ang)); ang = clamp(ang, -1.48, 1.48);
-  const Df = new T.Quaternion().setFromAxisAngle(dirF, ang * 0.45 + sg_ * HANDPOSE.pron * 0.3).multiply(Dsw); A.twT = ang * 0.55 + sg_ * HANDPOSE.pron * 0.3;
+  const Df = new T.Quaternion().setFromAxisAngle(dirF, ang * 0.45 + sg_ * HANDPOSE.pron * 0.2).multiply(Dsw); A.twT = ang * 0.55 + sg_ * HANDPOSE.pron * 0.15;
   // local = parentRest⁻¹ · D · boneRest  (chest motion cancels out)
   A.tu.copy(A.Pq).invert().multiply(Du).multiply(A.Uq);
   A.tf.copy(A.U2q).invert().multiply(Du.clone().invert()).multiply(Df).multiply(A.Fq);
@@ -940,7 +942,11 @@ function setOutfit(name, speak) {
     const tag = o.userData.outfit || (o.parent && o.parent.userData.outfit);
     if (tag) o.visible = tag === name;
     if (BOOTS.test(o.name)) o.visible = name !== 'gown';
+    if (o.name === 'Brief') o.visible = name === 'latex';
   });
+  skinMat.defines = skinMat.defines || {};
+  if (name === 'latex') delete skinMat.defines.NO_NET; else skinMat.defines.NO_NET = '';
+  skinMat.needsUpdate = true;
   for (const c of CHAINS) c.reset();
   document.querySelectorAll('button[data-outfit]').forEach(b => b.classList.toggle('on', b.dataset.outfit === name));
   if (speak && MODE.ar === 'observer') return say(line('outfit'));
