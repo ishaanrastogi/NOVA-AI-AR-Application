@@ -222,7 +222,6 @@ for (const n of ['Boots', 'Boot_Upper_L', 'Boot_Upper_R']) if (meshes[n]) upgrad
 for (const n of ['Boot_ToeCap_L', 'Boot_ToeCap_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.4}, {rim: 0.2});
 for (const n of ['Boot_Sole_L', 'Boot_Sole_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.85, envMapIntensity: 0.4}, {rim: 0.08});
 for (const n of ['Boot_Laces_L', 'Boot_Laces_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.8, envMapIntensity: 0.3}, {rim: 0.1});
-if (meshes.Hair_Cap) upgrade(meshes.Hair_Cap, {color: C('#0e0c12'), roughness: 0.55, envMapIntensity: 0.2}, {rim: 0.04, rimColor: C('#9fb8ff')});
 if (meshes.Eyes) upgrade(meshes.Eyes, {roughness: 0.3, emissive: new T.Color(1, 1, 1), emissiveMap: meshes.Eyes.material.map, emissiveIntensity: 0.12}, {rim: 0.1});
 if (meshes.Cornea) { meshes.Cornea.material = new T.MeshPhysicalMaterial({color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2, depthWrite: false}); meshes.Cornea.castShadow = false; meshes.Cornea.renderOrder = 2; }
 if (meshes.Eyelashes) { const m = meshes.Eyelashes.material; m.alphaTest = 0.4; m.transparent = false; m.side = T.DoubleSide; meshes.Eyelashes.castShadow = false; }
@@ -231,12 +230,67 @@ for (const n of ['Gums_Upper', 'Gums_Lower', 'Tongue']) if (meshes[n]) { upgrade
 for (const n of ['Boot_Welt_L', 'Boot_Welt_R']) if (meshes[n]) meshes[n].material = new T.MeshBasicMaterial({color: C('#ff4fc0').multiplyScalar(2), toneMapped: false});
 // hair, skirt, waist chains and the ID tag all come from nova.glb (one source of truth); their bones are driven by spring chains below
 const metalMat = () => new T.MeshPhysicalMaterial({color: C('#ece8f6'), metalness: 1, roughness: 0.18, envMapIntensity: 1.5});
+/* ---- hair: neutral-gray strand cards tinted live, visible side part on the scalp cap ---- */
+const HAIR_PRESETS = {jet: ['Jet black', '#0d0b10'], midnight: ['Midnight blue-black', '#101a33'], wine: ['Crimson wine', '#5c0f1f'], platinum: ['Platinum ash', '#c9c6c2'], violet: ['Electric violet', '#4b1d8f'], chestnut: ['Chestnut brown', '#3b2216']};
+const HAIR = {preset: 'jet', color: C(HAIR_PRESETS.jet[1]), mats: []};
+const HAIR_TL = new T.TextureLoader();
+function hairTex(f, srgb) { const t = HAIR_TL.load('./assets/' + f); t.flipY = false; t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = 8; return t; }
 if (meshes.Hair_Strands) {
-  const hm = meshes.Hair_Strands, om = hm.material, map = om.map || (() => { const t = TL.load('./assets/hair_card.png'); t.colorSpace = T.SRGBColorSpace; t.flipY = false; return t; })();
-  hm.material = enhance(new T.MeshStandardMaterial({map, color: C('#0b0a0d'), alphaTest: 0.42, side: T.DoubleSide, roughness: 0.38, metalness: 0, envMapIntensity: 0.2}), {rim: 0.03, rimColor: C('#bcd0ff')});
-  if ('alphaToCoverage' in hm.material) hm.material.alphaToCoverage = true;
-  hm.customDepthMaterial = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking, map, alphaTest: 0.42});
+  const hm = meshes.Hair_Strands;
+  const mat = new T.MeshPhysicalMaterial({map: hairTex('hair_card_albedo.png', true), normalMap: hairTex('hair_card_normal.png'), normalScale: new T.Vector2(0.6, 0.6),
+    aoMap: hairTex('hair_card_data.png'), aoMapIntensity: 0.85,
+    alphaTest: 0.42, side: T.DoubleSide, roughness: 0.46, metalness: 0, specularIntensity: 0.32, sheen: 0.45, sheenRoughness: 0.4, envMapIntensity: 0.3});
+  enhance(mat, {rim: 0.05, rimColor: C('#bcd0ff')});
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => { base(sh, r);
+    // per-strand ID (data map G) varies brightness slightly so tinted hair keeps natural strand-to-strand variation
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_AOMAP\n diffuseColor.rgb *= 0.86 + 0.28 * texture2D(aoMap, vAoMapUv).g;\n#endif'); };
+  mat.customProgramCacheKey = () => 'hair-cards-v2';
+  if ('alphaToCoverage' in mat) mat.alphaToCoverage = true;
+  hm.material = mat; HAIR.mats.push(mat);
+  hm.customDepthMaterial = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking, map: mat.map, alphaTest: 0.42});
 }
+if (meshes.Hair_Cap) {
+  const cm = new T.MeshStandardMaterial({color: HAIR.color.clone(), roughness: 0.6, metalness: 0, envMapIntensity: 0.2});
+  enhance(cm, {rim: 0.04, rimColor: C('#9fb8ff')});
+  const base = cm.onBeforeCompile;
+  cm.onBeforeCompile = (sh, r) => { base(sh, r);
+    sh.uniforms.scalpCol = {value: C('#b98a78')};
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCap;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCap = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vCap; uniform vec3 scalpCol;
+      float hh(float n) { return fract(sin(n) * 43758.5453); }
+      float vn(float x) { float i = floor(x), f = fract(x); return mix(hh(i), hh(i + 1.0), f * f * (3.0 - 2.0 * f)); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        // off-centre side part running from the front hairline back toward the crown (her left side)
+        float px = 0.026 + 0.006 * smoothstep(0.09, -0.04, vCap.z);
+        float top = smoothstep(1.665, 1.70, vCap.y) * smoothstep(-0.06, -0.02, vCap.z) * (1.0 - smoothstep(0.085, 0.10, vCap.z));
+        float d = abs(vCap.x - px);
+        float wig = (vn(vCap.z * 900.0) - 0.5) * 0.0016;
+        float part = top * (1.0 - smoothstep(0.0012, 0.0042, d + wig));
+        // combed root streaks flowing away from the part
+        float side = sign(vCap.x - px);
+        float streak = vn(vCap.z * 1400.0 + (vCap.y - 1.6) * 300.0 * side) * 0.6 + vn(vCap.z * 3100.0) * 0.4;
+        diffuseColor.rgb *= 0.78 + 0.42 * streak;
+        diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol * (0.8 + 0.25 * streak), part * 0.9);
+      }`); };
+  cm.customProgramCacheKey = () => 'hair-cap-part-v1';
+  meshes.Hair_Cap.material = cm; HAIR.mats.push(cm);
+}
+function setHairColor(c, preset) {
+  const col = C(c); HAIR.color.copy(col); HAIR.preset = preset || 'custom';
+  const hsl = {}; col.getHSL(hsl);
+  const sheen = col.clone().offsetHSL(0, -0.1, 0.25 + (1 - hsl.l) * 0.12);
+  for (const m of HAIR.mats) {
+    m.color.copy(col);
+    if (m.sheenColor) { m.sheenColor.copy(sheen); m.specularColor.copy(col.clone().lerp(C('#ffffff'), 0.6)); m.roughness = hsl.l > 0.5 ? 0.5 : 0.46; }
+  }
+  document.querySelectorAll('button[data-hair]').forEach(b => { const on = b.dataset.hair === HAIR.preset; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('input.haircustom').forEach(i => { i.value = '#' + col.getHexString(); });
+  try { localStorage.setItem('nova.hair', JSON.stringify({c: '#' + col.getHexString(), p: HAIR.preset})); } catch (e) {}
+}
+try { const sv = JSON.parse(localStorage.getItem('nova.hair') || 'null'); if (sv) setHairColor(sv.c, sv.p); else setHairColor(HAIR_PRESETS.jet[1], 'jet'); } catch (e) { setHairColor(HAIR_PRESETS.jet[1], 'jet'); }
 root.traverse(o => { if (!o.isMesh) return; const mn = o.material && o.material.name;
   if (o.name.startsWith('Waist_Chains') || o.name.startsWith('Boot_Eyelets') || o.name.startsWith('Strap_Buckle') || mn === 'Metal_Chrome') o.material = metalMat();
   if (mn === 'Tag_Neon') { o.material.emissiveIntensity = 1.6; o.material.toneMapped = true; } });
@@ -497,10 +551,11 @@ const EXPRS = {
   best:   {smile: 1.0, upperLipUp: 0.55, squint: 0.55, jawOpen: 0.13, browUp: 0.12, mouthWide: 0.15},
   speak:  {smile: 0.55, talk: 1},
   think:  {smile: 0.06, browDown: 0.35, browUp: 0.15, kiss: 0.28, lookUp: 1},
-  flirty: {smile: 0.62, squint: 0.42, browUp: 0.18, jawOpen: 0.03, mouthWide: 0.05, smirk: 0.15},
-  happy:  {smile: 1.0, upperLipUp: 0.55, squint: 0.5, jawOpen: 0.14, browUp: 0.15, mouthWide: 0.15},
-  sad:    {smile: 0.0, browUp: 0.75, browDown: 0.0, lids: 0.18, lookDown: 1, kiss: 0.08},
-  seduced:{smile: 0.32, smirk: 0.3, squint: 0.2, lids: 0.38, browUp: 0.05, jawOpen: 0.04},
+  // moods use the asymmetric ARKit keys too: smirk (left smile), outer-brow raise, per-eye squint, frown, pucker, sneer
+  flirty: {smile: 0.42, smirk: 0.5, squint: 0.3, eyeSqL: 0.45, eyeSqR: 0.25, browOuterL: 0.65, browUp: 0.08, jawOpen: 0.03, pucker: 0.05, mood: 'flirty'},
+  happy:  {smile: 1.0, upperLipUp: 0.7, mouthWide: 0.3, squint: 0.55, eyeSqL: 0.3, eyeSqR: 0.3, jawOpen: 0.2, browUp: 0.35, browOuterL: 0.3, browOuterR: 0.3, eyeWide: 0.15, mood: 'happy'},
+  sad:    {smile: 0.0, browUp: 0.95, frown: 0.75, lids: 0.22, lookDown: 1, pucker: 0.1, browOuterL: 0, mood: 'sad'},
+  seduced:{smile: 0.25, smirk: 0.32, squint: 0.15, eyeSqL: 0.2, eyeSqR: 0.2, lids: 0.45, browOuterR: 0.25, jawOpen: 0.09, mood: 'seduced'},
 };
 const POSE_EXPR = {idle: 'idle', speak: 'speak', think: 'think', listen: 'best', bye: 'best', twirl: 'best'};
 const EXPRESSION = {preset: 'flirty', blink: true, saccades: true, breathing: 1};
@@ -512,6 +567,10 @@ const MOODS = {
   seduced: {expr: 'seduced', pose: {spine: [0, -0.04, -0.02], chest: [0.02, -0.05, -0.02], head: [0.05, -0.08, -0.12]}, key: '#ffd9c8', rimP: 3.0, rimC: 0.6, pitch: 0.96, rate: 0.9},
 };
 const MOOD = {name: 'flirty'};
+const FLIRT_PAL = ['#ff1a3c', '#ff3fb0', '#2f7bff', '#7a2cff'].map(c => C(c));
+const FLIRT_LIGHT = {cycle: true, speed: 1, phase: 0};
+function flirtPal(p) { p = ((p % 1) + 1) % 1; const f = p * 4, i = Math.floor(f), k = f - i, e = k * k * (3 - 2 * k); return FLIRT_PAL[i % 4].clone().lerp(FLIRT_PAL[(i + 1) % 4], e); }
+try { const sv = JSON.parse(localStorage.getItem('nova.flirtLight') || 'null'); if (sv) Object.assign(FLIRT_LIGHT, {cycle: sv.cycle !== false, speed: +sv.speed || 1}); } catch (e) {}
 let poseName = 'idle', pose = POSES.idle, twirlT = -1, prevPose = 'speak';
 // full-body actions NOVA can perform on request (chat / voice): procedural, physics chains react to them
 const ACT = {name: null, t: 0, dur: 0, base: null, queue: [], done: null};
@@ -607,7 +666,7 @@ function animate(t, dt) {
   if (cl.z > 0.2 && poseName !== 'think' && poseName !== 'twirl') { yaw = clamp(Math.atan2(cl.x, cl.z) * 0.45, -0.45, 0.45); pitch = clamp(-Math.atan2(cl.y, Math.hypot(cl.x, cl.z)) * 0.3, -0.2, 0.2); }
   cur.look.lerp(V3(pitch, yaw, 0), Math.min(1, dt * 2.2));   // head: slower, softer than the eyes
   actPosture();
-  const br = Math.sin(t * 1.7) * EXPRESSION.breathing, sway = Math.sin(t * 0.8);
+  const br = Math.sin(face.bph || t * 1.7) * EXPRESSION.breathing * ({happy: 1.3, sad: 1.15}[MOOD.name] || 1), sway = Math.sin(t * 0.8);
   // hips sway with feet planted
   const hr = REST.get(HIPS); EUL.set(0, sway * 0.04, sway * 0.022, 'YXZ'); HIPS.quaternion.copy(hr.lq).premultiply(QD.setFromEuler(EUL));
   HIPS.position.copy(hr.lp); HIPS.position.x += sway * 0.01;
@@ -640,23 +699,36 @@ function animate(t, dt) {
   actStep(dt);
   // face: blend toward the active expression
   const ex = EXPRS[EXPRESSION.preset === 'auto' ? POSE_EXPR[poseName] : EXPRESSION.preset] || EXPRS.idle, F = ex;
-  face.blinkT -= dt; if (EXPRESSION.blink && face.blinkT < 0 && face.blinkPh < 0) { face.blinkPh = 0; face.blinkT = 2 + Math.random() * 3.5; }
+  face.blinkT -= dt; if (EXPRESSION.blink && face.blinkT < 0 && face.blinkPh < 0) { face.blinkPh = 0; const dbl = !face.dbl && Math.random() < 0.18; face.dbl = dbl; face.blinkT = dbl ? 0.32 : 2.5 + Math.random() * 3; }
   if (face.blinkPh >= 0) { face.blinkPh += dt / 0.17; face.blink = Math.sin(Math.min(1, face.blinkPh) * Math.PI); if (face.blinkPh >= 1) { face.blinkPh = -1; face.blink = 0; } }
   if (F.talk || SPEECH.on) { face.talkT -= dt; if (face.talkT < 0) { face.talkTarget = Math.random() < 0.25 ? 0 : 0.12 + Math.random() * 0.42; face.talkT = 0.07 + Math.random() * 0.12; } } else face.talkTarget = 0;
   face.talk += (face.talkTarget - face.talk) * Math.min(1, dt * 16);
   face.w = face.w || {};
   const kr = Math.min(1, dt * 5);
-  for (const m of ['smile', 'jawOpen', 'squint', 'kiss', 'browUp', 'browDown', 'upperLipUp', 'lowerLipDown', 'mouthWide', 'eyesWide', 'lids', 'smirk']) face.w[m] = (face.w[m] || 0) + ((F[m] || 0) - (face.w[m] || 0)) * kr;
+  for (const m of ['smile', 'jawOpen', 'squint', 'kiss', 'browUp', 'browDown', 'upperLipUp', 'lowerLipDown', 'mouthWide', 'eyesWide', 'lids', 'smirk', 'eyeSqL', 'eyeSqR', 'browOuterL', 'browOuterR', 'frown', 'pucker', 'eyeWide']) face.w[m] = (face.w[m] || 0) + ((F[m] || 0) - (face.w[m] || 0)) * kr;
   if (face.pokeT > 0) { face.pokeT -= dt; W_s(face.pokeT); }
-  const W_ = face.w, breath = Math.sin(t * 1.7 * 0.9) * 0.5 + 0.5;
+  const BRATE = {flirty: 1, happy: 1.3, sad: 0.68, seduced: 0.85}[F.mood] || 1;
+  face.bph = (face.bph || 0) + dt * 1.53 * BRATE;
+  const W_ = face.w, breath = Math.sin(face.bph) * 0.5 + 0.5;
   setFace('smile', W_.smile); setFace('squint', W_.squint); setMorph('browDown', W_.browDown); setMorph('mouthWide', W_.mouthWide); setMorph('eyesWide', W_.eyesWide);
   setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.015 * EXPRESSION.breathing));
   setFace('kiss', W_.kiss + ((F.talk || SPEECH.on) ? Math.max(0, Math.sin(t * 5.3)) * face.talk * 0.6 : 0)); setFace('browUp', W_.browUp + face.talk * 0.15);
   setMorph('upperLipUp', W_.upperLipUp + face.talk * 0.4); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3);
   if (W_.smirk) setMorph('mouthSmileLeft', clamp(W_.smile + W_.smirk, 0, 1));
+  // layered asymmetric channels
+  const flirtPulse = F.mood === 'flirty' ? Math.pow(Math.max(0, Math.sin(t * 1.55)), 10) : 0;      // brief lip-bite / pucker pulse
+  setMorph('mouthPucker', clamp(W_.pucker + flirtPulse * 0.45, 0, 1)); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3 - flirtPulse * 0.1);
+  setMorph('browOuterUpLeft', W_.browOuterL); setMorph('browOuterUpRight', W_.browOuterR);
+  setMorph('eyeSquintLeft', W_.eyeSqL); setMorph('eyeSquintRight', W_.eyeSqR);
+  setMorph('mouthFrownLeft', W_.frown); setMorph('mouthFrownRight', W_.frown * 0.9);
+  setMorph('eyeWideLeft', W_.eyeWide); setMorph('eyeWideRight', W_.eyeWide);
+  const nostril = breath * 0.07 * EXPRESSION.breathing;                                            // breathing nostril flare
+  setMorph('noseSneerLeft', nostril); setMorph('noseSneerRight', nostril);
+  if (F.mood === 'seduced') setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.05));  // slow parted-lip breath
+  faceLight.color.lerp(C(F.mood === 'seduced' ? '#ffb4b8' : '#fff4f8'), Math.min(1, dt));            // warmer blush response
   const bl = clamp(face.blink + W_.squint * 0.25 + (W_.lids || 0), 0, 1); setFace('blinkL', bl); setFace('blinkR', bl);
   // micro-saccades: small random eye darts every 0.4–1.8 s
-  face.sacT = (face.sacT ?? 0) - dt; if (face.sacT < 0) { face.sacT = 0.4 + Math.random() * 1.4; face.sx = EXPRESSION.saccades ? (Math.random() - 0.5) * 0.06 : 0; face.sy = EXPRESSION.saccades ? (Math.random() - 0.5) * 0.04 : 0; }
+  face.sacT = (face.sacT ?? 0) - dt; if (face.sacT < 0) { const dart = F.mood === 'flirty' && Math.random() < 0.22; face.sacT = dart ? 0.45 : 0.4 + Math.random() * 1.4; face.sx = EXPRESSION.saccades ? (dart ? (Math.random() < 0.5 ? -1 : 1) * 0.22 : (Math.random() - 0.5) * 0.06) : 0; face.sy = EXPRESSION.saccades ? (dart ? -0.06 : (Math.random() - 0.5) * 0.04) : 0; }
   // eyes look at the camera (or up when thinking)
   const ew = REST.get(EYE.L).p.clone().add(REST.get(EYE.R).p).multiplyScalar(0.5);
   const dl = gazePoint().sub(root.localToWorld(ew.clone())).applyQuaternion(BHD.getWorldQuaternion(new T.Quaternion()).multiply(REST.get(BHD).q.clone().invert()).invert());
@@ -667,7 +739,19 @@ function animate(t, dt) {
   root.updateMatrixWorld(true);
   for (const sp of SPRINGS) sp.update(dt);
   root.updateMatrixWorld(true);
-  { const M_ = MOODS[MOOD.name], kk = Math.min(1, dt * 2); key.color.lerp(C(M_.key), kk); rimP.intensity += (M_.rimP * Math.PI - rimP.intensity) * kk; rimC.intensity += (M_.rimC * Math.PI - rimC.intensity) * kk; }
+  { const M_ = MOODS[MOOD.name], kk = Math.min(1, dt * 2); key.color.lerp(C(M_.key), kk); rimP.intensity += (M_.rimP * Math.PI - rimP.intensity) * kk; rimC.intensity += (M_.rimC * Math.PI - rimC.intensity) * kk;
+    // Flirty: slow-breathing crimson -> neon pink -> electric blue -> deep purple on the two opposing rims and the fill bounce.
+    // The frontal key stays neutral so the face, eyes and catchlights never wash out.
+    const fl = MOOD.name === 'flirty', ck = Math.min(1, dt * 1.5);
+    if (fl && FLIRT_LIGHT.cycle) FLIRT_LIGHT.phase = (FLIRT_LIGHT.phase + dt * 0.07 * FLIRT_LIGHT.speed) % 1;
+    const breathe = 0.85 + 0.15 * Math.sin(t * 0.9 * FLIRT_LIGHT.speed);
+    if (fl) {
+      const a = flirtPal(FLIRT_LIGHT.phase), b = flirtPal(FLIRT_LIGHT.phase + 0.5);
+      rimP.color.lerp(a, ck); rimC.color.lerp(b, ck); fill.color.lerp(a.clone().lerp(b, 0.5).lerp(C('#ffffff'), 0.55), ck);
+      rimP.intensity *= breathe; rimC.intensity = rimC.intensity * 0.6 + (2.0 * Math.PI * breathe) * 0.4 * ck + rimC.intensity * 0.4 * (1 - ck);
+      key.color.lerp(C('#fff1ea'), ck);
+    } else { rimP.color.lerp(C('#ff3fb0'), ck); rimC.color.lerp(C('#3fd8ff'), ck); fill.color.lerp(C('#ffc6dc'), ck); }
+    UNI.rimCol.value.copy(rimP.color); }
   phonesS += ((pose.phones ? 1 : 0) - phonesS) * Math.min(1, dt * 8);
   if (phones) { phones.visible = phonesS > 0.02; phones.scale.setScalar(Math.max(0.001, phonesS)); }
 }
@@ -1042,10 +1126,11 @@ async function detectOnce() {
 }
 const OUTFIT = {name: 'latex'}; window.__nova.OUTFIT = OUTFIT; window.__nova.setOutfit = (n, sp) => setOutfit(n, sp);
 const OUTFIT_LABEL = {latex: 'Latex set', qipao: 'Qipao', gown: 'Backless gown', bikini: 'Summer bikini', denim: 'Denim shorts & tank',
-  bodycon: 'Ruched bodycon mini', satin: 'Satin cowl slip dress', cutout: 'One-shoulder cutout dress', lace: 'Lace & sheer party dress', sequin: 'Sequin & feather mini'};
-const OUTFIT_ORDER = ['latex', 'qipao', 'gown', 'bikini', 'denim', 'bodycon', 'satin', 'cutout', 'lace', 'sequin'];
-const OUTFIT_GROUP = {latex: 'signature', qipao: 'signature', gown: 'signature', bikini: 'summer', denim: 'summer', bodycon: 'party', satin: 'party', cutout: 'party', lace: 'party', sequin: 'party'};
-const NO_BOOTS = new Set(['gown', 'bikini', 'satin']);
+  bodycon: 'Ruched bodycon mini', satin: 'Satin cowl slip dress', cutout: 'One-shoulder cutout dress', lace: 'Lace & sheer party dress', sequin: 'Sequin & feather mini', lingerie: 'Lace & strappy lingerie set'};
+const OUTFIT_ORDER = ['latex', 'qipao', 'gown', 'bikini', 'denim', 'bodycon', 'satin', 'cutout', 'lace', 'sequin', 'lingerie'];
+const OUTFIT_GROUP = {latex: 'signature', qipao: 'signature', gown: 'signature', bikini: 'summer', denim: 'summer', bodycon: 'party', satin: 'party', cutout: 'party', lace: 'party', sequin: 'party', lingerie: 'lingerie'};
+const NO_BOOTS = new Set(['gown', 'bikini', 'satin', 'lingerie']);
+const LAZY = new Set(['party', 'lingerie']);   // these collections live in party.glb and load on first use
 /* Party collection lives in its own file and loads the first time a Party outfit is picked. */
 const PARTY = {state: 'none', promise: null, tintMats: []};
 const TINTS = {obsidian: {c: '#0b0a0d', m: 0.0, r: 0.62}, emerald: {c: '#0d5a3c', m: 0.0, r: 0.55}, ruby: {c: '#8e0f26', m: 0.0, r: 0.55}, charcoal: {c: '#3a3b40', m: 0.75, r: 0.32}};
@@ -1085,6 +1170,12 @@ function partyMaterial(m) {
   }
   else if (n === 'Party_Sequin') upgrade(m, {roughness: 0.22, metalness: 0.85, clearcoat: 0.4, clearcoatRoughness: 0.15, envMapIntensity: 1.3, side: D, iridescence: 0.25}, {rim: 0.12});
   else if (n === 'Party_Velvet') upgrade(m, {roughness: 0.85, sheen: 1.0, sheenColor: C('#9a2a48'), sheenRoughness: 0.35, envMapIntensity: 0.3, specularIntensity: 0.3, side: D}, {rim: 0.06});
+  else if (n === 'Ling_Lace') { const mt = upgrade(m, {roughness: 0.62, sheen: 0.45, sheenColor: C('#7d6a8c'), sheenRoughness: 0.55, envMapIntensity: 0.3, side: D, transparent: false, alphaTest: 0.45, depthWrite: true}, {rim: 0.05}); mt.alphaToCoverage = true; }
+  else if (n === 'Ling_Lining') upgrade(m, {roughness: 0.42, sheen: 0.5, sheenColor: C('#4a3d55'), sheenRoughness: 0.4, envMapIntensity: 0.5, side: D}, {rim: 0.08});
+  else if (n === 'Ling_Satin') upgrade(m, {roughness: 0.36, sheen: 0.7, sheenColor: C('#6d5a7a'), sheenRoughness: 0.35, envMapIntensity: 0.6, side: D}, {rim: 0.1});
+  else if (n === 'Ling_Nylon') { const mt = upgrade(m, {roughness: 0.58, sheen: 0.4, sheenColor: C('#3a3040'), sheenRoughness: 0.5, envMapIntensity: 0.3, side: T.FrontSide, transparent: true, opacity: 0.5, depthWrite: false}, {rim: 0.04}); m.renderOrder = 2; }
+  else if (n === 'Ling_Metal') upgrade(m, {metalness: 1, roughness: 0.16, color: C('#4d4a52'), envMapIntensity: 1.3}, {rim: 0.1});
+  else if (n === 'Ling_Gold') upgrade(m, {metalness: 1, roughness: 0.16, color: C('#d4a24c'), envMapIntensity: 1.3}, {rim: 0.1});
   else if (m.material) upgrade(m, {side: D}, {rim: 0.08});
 }
 function setTint(t) {
@@ -1092,7 +1183,19 @@ function setTint(t) {
   for (const mt of PARTY.tintMats) { mt.color.set(v.c); mt.metalness = v.m; mt.roughness = v.r; mt.sheenColor.set(t === 'charcoal' ? '#c8ccd8' : '#6a6a78'); }
   document.querySelectorAll('button[data-tint]').forEach(b => b.classList.toggle('on', b.dataset.tint === t));
 }
-window.__nova.setTint = setTint; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
+window.__nova.setTint = setTint;
+function setFlirtLight(o) {
+  Object.assign(FLIRT_LIGHT, o);
+  document.querySelectorAll('button[data-light]').forEach(b => { const on = (b.dataset.light === 'cycle') === FLIRT_LIGHT.cycle; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('input.lightspeed').forEach(i => { i.value = FLIRT_LIGHT.speed; });
+  try { localStorage.setItem('nova.flirtLight', JSON.stringify({cycle: FLIRT_LIGHT.cycle, speed: FLIRT_LIGHT.speed})); } catch (e) {}
+}
+document.addEventListener('input', e => {
+  if (e.target.classList.contains('haircustom')) setHairColor(e.target.value, 'custom');
+  if (e.target.classList.contains('lightspeed')) setFlirtLight({speed: +e.target.value});
+});
+setFlirtLight({});
+window.__nova.setHairColor = setHairColor; window.__nova.HAIR = HAIR; window.__nova.FLIRT_LIGHT = FLIRT_LIGHT; window.__nova.setFlirtLight = setFlirtLight; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
 function showGroup(g) {
   document.querySelectorAll('button[data-otab]').forEach(b => { const on = b.dataset.otab === g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.ogroup').forEach(d => d.hidden = d.dataset.group !== g);
@@ -1101,9 +1204,9 @@ window.__nova.showGroup = showGroup;
 const BOOTS = /^Boot/;
 function setOutfit(name, speak) {
   if (!OUTFIT_LABEL[name]) return;
-  if (OUTFIT_GROUP[name] === 'party' && PARTY.state !== 'ready') {
+  if (LAZY.has(OUTFIT_GROUP[name]) && PARTY.state !== 'ready') {
     document.body.classList.add('busy');
-    if (speak && PARTY.state !== 'loading') say('One sec, grabbing my party dress.');
+    if (speak && PARTY.state !== 'loading') say(OUTFIT_GROUP[name] === 'lingerie' ? 'One sec, changing.' : 'One sec, grabbing my party dress.');
     return loadParty().then(() => { document.body.classList.remove('busy'); setOutfit(name, speak); })
       .catch(e => { document.body.classList.remove('busy'); console.warn('party outfits failed to load', e); say('Hmm, my party wardrobe did not load. Check your connection and try again.'); });
   }
@@ -1220,6 +1323,7 @@ function command(t) {
   if (has('cutout', 'cut out', 'one shoulder', 'one-shoulder', 'asymmetric')) return setOutfit('cutout', true);
   if (has('lace', 'sheer', 'mesh dress')) return setOutfit('lace', true);
   if (has('sequin', 'sparkly', 'feather', 'velvet')) return setOutfit('sequin', true);
+  if (has('lingerie', 'garter', 'stockings', 'bra and')) return setOutfit('lingerie', true);
   if (has('party dress', 'party wear', 'party outfit', 'party')) return setOutfit('bodycon', true);
   if (OUTFIT.name === 'bodycon') for (const t of Object.keys(TINTS)) if (t === 'charcoal' ? has('charcoal', 'metallic') : has(t)) { setTint(t); return say('Like this colour?'); }
   if (has('latex', 'original outfit')) return setOutfit('latex', true);
@@ -1259,7 +1363,7 @@ Keep every reply short and natural for speech: 1-3 sentences, under 45 words, no
 Keep it PG-13: playful flirting is fine, nothing sexually explicit, nothing hateful or dangerous.
 You can move your body. When the user asks you to do something physical (or it fits naturally), add actions from this exact list:
 backflip, frontflip, jump, spin, dance, wave, nod, shake_head, bow, smile, think, hair_flip, blow_kiss.
-You can also change your mood (flirty, sad, happy, seduced) or outfit (latex, qipao, gown, bikini, denim, bodycon, satin, cutout, lace, sequin) when asked. Party outfits: bodycon = ruched mini, satin = cowl-neck slip, cutout = one-shoulder dress, lace = lace party dress, sequin = sequin and feather mini.
+You can also change your mood (flirty, sad, happy, seduced) or outfit (latex, qipao, gown, bikini, denim, bodycon, satin, cutout, lace, sequin, lingerie) when asked. Party outfits: bodycon = ruched mini, satin = cowl-neck slip, cutout = one-shoulder dress, lace = lace party dress, sequin = sequin and feather mini.
 Right now: outfit "${OUTFIT.name}"; what you can see: ${seenNow()}.
 Reply ONLY with a JSON object: {"say": "<what you say>", "actions": ["..."], "mood": "<optional>", "outfit": "<optional>"}.`;
 }
@@ -1423,8 +1527,10 @@ $('overlay').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mood) setMood(b.dataset.mood, !document.body.classList.contains('menu'));
   if (b.dataset.outfit) setOutfit(b.dataset.outfit, !document.body.classList.contains('menu'));
-  if (b.dataset.otab) { showGroup(b.dataset.otab); if (b.dataset.otab === 'party') loadParty().catch(() => {}); }
+  if (b.dataset.otab) { showGroup(b.dataset.otab); if (LAZY.has(b.dataset.otab)) loadParty().catch(() => {}); }
   if (b.dataset.tint) setTint(b.dataset.tint);
+  if (b.dataset.hair) setHairColor(HAIR_PRESETS[b.dataset.hair][1], b.dataset.hair);
+  if (b.dataset.light) setFlirtLight({cycle: b.dataset.light === 'cycle'});
   if (b.id === 'outfitbtn') $('outfits').classList.toggle('open');
   if (b.dataset.start) startFrom(b.dataset.start);
   if (b.id === 'menubtn') showMenu(true);

@@ -1,7 +1,7 @@
 /* NOVA service worker: installable app shell, fast repeat launches, works offline once loaded.
    Page code (html/js/css) is network-first so updates show up right away; the big model and
    CDN libraries are cached after the first load. Bump VERSION when assets change. */
-const VERSION = 'nova-v16';
+const VERSION = 'nova-v17';
 const SHELL = ['./', './index.html', './styles.css?v=13', './app.js?v=13', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './assets/hair.json', './assets/skirt.json', './assets/hair_card.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

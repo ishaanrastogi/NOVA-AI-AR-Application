@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=16">
+<link rel="stylesheet" href="./styles.css?v=17">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -52,6 +52,7 @@
         <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
         <button data-otab="summer" aria-pressed="false">Summer</button>
         <button data-otab="party" aria-pressed="false">Party</button>
+        <button data-otab="lingerie" aria-pressed="false">Lingerie</button>
       </div>
       <div class="seg seg-outfits ogroup" data-group="signature" role="group" aria-label="Signature outfits">
         <button data-outfit="latex" class="on">Latex set</button>
@@ -69,11 +70,30 @@
         <button data-outfit="lace">Lace &amp; sheer</button>
         <button data-outfit="sequin">Sequin &amp; feathers</button>
       </div>
+      <div class="seg seg-outfits ogroup" data-group="lingerie" role="group" aria-label="Lingerie outfits" hidden>
+        <button data-outfit="lingerie">Lace &amp; strappy set</button>
+      </div>
       <div class="seg tints" role="group" aria-label="Bodycon colour" hidden>
         <button data-tint="obsidian" class="on">Obsidian</button>
         <button data-tint="emerald">Emerald</button>
         <button data-tint="ruby">Ruby</button>
         <button data-tint="charcoal">Metallic charcoal</button>
+      </div>
+      <div class="look-sub" aria-hidden="true">Hair colour</div>
+      <div class="seg hairs" role="group" aria-label="Hair colour">
+        <button data-hair="jet" aria-label="Jet black" title="Jet black" class="on" aria-pressed="true"><span class="sw" style="background:#0d0b10"></span><span class="lbl">Jet black</span></button>
+        <button data-hair="midnight" aria-label="Midnight blue-black" title="Midnight blue-black" aria-pressed="false"><span class="sw" style="background:#101a33"></span><span class="lbl">Midnight blue-black</span></button>
+        <button data-hair="wine" aria-label="Crimson wine" title="Crimson wine" aria-pressed="false"><span class="sw" style="background:#5c0f1f"></span><span class="lbl">Crimson wine</span></button>
+        <button data-hair="platinum" aria-label="Platinum ash" title="Platinum ash" aria-pressed="false"><span class="sw" style="background:#c9c6c2"></span><span class="lbl">Platinum ash</span></button>
+        <button data-hair="violet" aria-label="Electric violet" title="Electric violet" aria-pressed="false"><span class="sw" style="background:#4b1d8f"></span><span class="lbl">Electric violet</span></button>
+        <button data-hair="chestnut" aria-label="Chestnut brown" title="Chestnut brown" aria-pressed="false"><span class="sw" style="background:#3b2216"></span><span class="lbl">Chestnut brown</span></button>
+        <label class="custom"><span class="lbl">Custom</span><input class="haircustom" type="color" value="#0d0b10" aria-label="Custom hair colour"></label>
+      </div>
+      <div class="look-sub" aria-hidden="true">Flirty lighting</div>
+      <div class="seg lightctl" role="group" aria-label="Flirty mood lighting">
+        <button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button>
+        <button data-light="lock" aria-pressed="false">Lock colour</button>
+        <label class="speed"><span class="lbl">Speed</span><input class="lightspeed" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Lighting cycle speed"></label>
       </div>
       <div class="menu-tools">
         <button id="menuvoice" class="tool">Voice: off</button>
@@ -145,6 +165,7 @@
         <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
         <button data-otab="summer" aria-pressed="false">Summer</button>
         <button data-otab="party" aria-pressed="false">Party</button>
+        <button data-otab="lingerie" aria-pressed="false">Lingerie</button>
       </div>
       <div class="seg seg-outfits ogroup" data-group="signature" role="group" aria-label="Signature outfits">
         <button data-outfit="latex" class="on">Latex set</button>
@@ -162,16 +183,35 @@
         <button data-outfit="lace">Lace &amp; sheer</button>
         <button data-outfit="sequin">Sequin &amp; feathers</button>
       </div>
+      <div class="seg seg-outfits ogroup" data-group="lingerie" role="group" aria-label="Lingerie outfits" hidden>
+        <button data-outfit="lingerie">Lace &amp; strappy set</button>
+      </div>
       <div class="seg tints" role="group" aria-label="Bodycon colour" hidden>
         <button data-tint="obsidian" class="on">Obsidian</button>
         <button data-tint="emerald">Emerald</button>
         <button data-tint="ruby">Ruby</button>
         <button data-tint="charcoal">Metallic charcoal</button>
       </div>
+      <div class="look-sub" aria-hidden="true">Hair colour</div>
+      <div class="seg hairs" role="group" aria-label="Hair colour">
+        <button data-hair="jet" aria-label="Jet black" title="Jet black" class="on" aria-pressed="true"><span class="sw" style="background:#0d0b10"></span><span class="lbl">Jet black</span></button>
+        <button data-hair="midnight" aria-label="Midnight blue-black" title="Midnight blue-black" aria-pressed="false"><span class="sw" style="background:#101a33"></span><span class="lbl">Midnight blue-black</span></button>
+        <button data-hair="wine" aria-label="Crimson wine" title="Crimson wine" aria-pressed="false"><span class="sw" style="background:#5c0f1f"></span><span class="lbl">Crimson wine</span></button>
+        <button data-hair="platinum" aria-label="Platinum ash" title="Platinum ash" aria-pressed="false"><span class="sw" style="background:#c9c6c2"></span><span class="lbl">Platinum ash</span></button>
+        <button data-hair="violet" aria-label="Electric violet" title="Electric violet" aria-pressed="false"><span class="sw" style="background:#4b1d8f"></span><span class="lbl">Electric violet</span></button>
+        <button data-hair="chestnut" aria-label="Chestnut brown" title="Chestnut brown" aria-pressed="false"><span class="sw" style="background:#3b2216"></span><span class="lbl">Chestnut brown</span></button>
+        <label class="custom"><span class="lbl">Custom</span><input class="haircustom" type="color" value="#0d0b10" aria-label="Custom hair colour"></label>
+      </div>
+      <div class="look-sub" aria-hidden="true">Flirty lighting</div>
+      <div class="seg lightctl" role="group" aria-label="Flirty mood lighting">
+        <button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button>
+        <button data-light="lock" aria-pressed="false">Lock colour</button>
+        <label class="speed"><span class="lbl">Speed</span><input class="lightspeed" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Lighting cycle speed"></label>
+      </div>
     </div>
   </nav>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=16"></script>
+<script type="module" src="./app.js?v=17"></script>
 </body>
 </html>
