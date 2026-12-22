@@ -1,8 +1,8 @@
 /* NOVA service worker: installable app shell, fast repeat launches, works offline once loaded.
    Page code (html/js/css) is network-first so updates show up right away; the big model and
    CDN libraries are cached after the first load. Bump VERSION when assets change. */
-const VERSION = 'nova-v19';
-const SHELL = ['./', './index.html', './styles.css?v=19', './app.js?v=19', './src/ai/novaBrain.js?v=19', './src/ai/moodEngine.js?v=19', './src/data/novaKnowledge.json?v=19', './manifest.webmanifest',
+const VERSION = 'nova-v20';
+const SHELL = ['./', './index.html', './styles.css?v=20', './app.js?v=20', './src/ai/novaBrain.js?v=20', './src/ai/moodEngine.js?v=20', './src/data/novaKnowledge.json?v=20', './src/animation/biomech.js?v=20', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './assets/hair.json', './assets/skirt.json', './assets/hair_card.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'nova-cdn').map(k => caches.delete(k)))).then(() => self.clients.claim())); });

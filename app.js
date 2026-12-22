@@ -14,8 +14,9 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=19';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=19';
+import {NovaBrain} from './src/ai/novaBrain.js?v=20';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=20';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=20';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -138,7 +139,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=19').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=20').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -592,45 +593,16 @@ const MOVE = {name: null, t: 0, w: 0};       // looping movement modes; w fades 
 const MOVE_LABEL = {twirl: 'Twirl', hiprhythm: 'Hip Rhythm', closesway: 'Close Sway', stresstest: 'Secondary Motion Stress Test', playful: 'Playful', idle: 'Idle / Stop'};
 const MOVE_WORDS = [['hiprhythm', ['hip rhythm', 'sway your hips', 'hip sway']], ['closesway', ['close sway', 'lean in', 'sway slowly']], ['stresstest', ['stress test', 'physics test', 'motion test']], ['playful', ['be playful', 'playful mode']], ['idle', ['stop moving', 'stand still', 'idle', 'stop dancing']]];
 function setMove(name) {
-  if (name === 'twirl') { setPose('twirl'); MOVE.name = null; }
+  if (name === 'twirl') { playOnce('twirl'); MOVE.name = null; }
   else if (name === 'idle' || !name) { MOVE.name = null; setPose('idle'); }
   else { MOVE.name = name; MOVE.t = 0; if (poseName !== 'idle') setPose('idle'); }
   document.querySelectorAll('button[data-move]').forEach(b => { const on = b.dataset.move === (MOVE.name || (name === 'twirl' ? 'twirl' : 'idle')); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
-/* per-frame offsets for the looping movements (hips, root, spine, chest, head) */
-function moveOffsets(t, dt) {
-  const target = MOVE.name ? 1 : 0; MOVE.w += (target - MOVE.w) * Math.min(1, dt * 2.5);
-  const o = {hy: 0, hr: 0, hx: 0, lift: 0, fwd: 0, sx: 0, sz: 0, cx: 0, cz: 0, hdz: 0, hdx: 0};
-  if (MOVE.w < 0.002) { MOVE.last = null; return o; }
-  if (MOVE.name) { MOVE.t += dt; MOVE.last = MOVE.name; }
-  const n = MOVE.name || MOVE.last, u = MOVE.t, w = MOVE.w;
-  if (n === 'hiprhythm') {           // figure-8 weight shift: yaw at the beat, roll at double frequency
-    const b = u * Math.PI * 2 * 0.75;
-    o.hy = Math.sin(b) * 0.13; o.hr = Math.sin(b * 2) * 0.06; o.hx = Math.sin(b) * 0.028; o.lift = Math.abs(Math.sin(b)) * 0.012;
-    o.sz = -Math.sin(b) * 0.05; o.cz = -Math.sin(b) * 0.04; o.hdz = Math.sin(b + 0.6) * 0.06;
-  } else if (n === 'closesway') {    // slow lean in and back, eyes stay on you (gaze tracking keeps running)
-    const b = u * Math.PI * 2 * 0.22;
-    o.fwd = Math.sin(b) * 0.045; o.sx = Math.sin(b) * 0.07; o.cx = Math.sin(b) * 0.04; o.hdx = -Math.sin(b) * 0.06; o.hy = Math.sin(b * 0.5) * 0.04; o.hdz = Math.sin(b * 0.5) * 0.05;
-  } else if (n === 'stresstest') {   // rig QA cycle: 3 hops, lateral sway, shoulder shifts — physics caps unchanged
-    const ph = u % 6;
-    if (ph < 1.8) { const k = (ph % 0.6) / 0.6; o.lift = Math.sin(Math.PI * k) * 0.06; }
-    else if (ph < 3.9) { const b = (ph - 1.8) * Math.PI * 2 * 0.9; o.hx = Math.sin(b) * 0.04; o.hr = Math.sin(b) * 0.05; o.sz = -Math.sin(b) * 0.04; }
-    else { const b = (ph - 3.9) * Math.PI * 2 * 1.2; o.cz = Math.sin(b) * 0.09; o.cx = Math.cos(b) * 0.03; o.hdz = -Math.sin(b) * 0.05; }
-  } else if (n === 'playful') {      // hip sway, shrug, hair touch, head tilt and a wink, then repeat
-    const ph = u % 8, b = u * Math.PI * 2 * 0.4;
-    o.hy = Math.sin(b) * 0.06; o.hx = Math.sin(b) * 0.015; o.hdz = Math.sin(b * 0.5) * 0.12;
-    if (ph > 1.5 && ph < 2.3) o.cx = -Math.sin((ph - 1.5) / 0.8 * Math.PI) * 0.06;            // shoulder shrug
-    if (ph > 3 && ph < 5.4 && poseName === 'idle') setPose('think');                           // hand drifts up toward her hair
-    if (ph >= 5.4 && poseName === 'think') setPose('idle');
-    if (ph > 6.2 && ph < 6.5) { face.wink = 1; W_s(0.6); }                                     // wink + smirk
-  }
-  for (const k in o) o[k] *= w;
-  return o;
-}
-const ACT_DUR = {backflip: 1.5, frontflip: 1.5, jump: 1.1, spin: 1.6, dance: 4.8, nod: 1.2, shake_head: 1.3, bow: 2.0, wave: 3.0, smile: 2.0, think: 2.5, hair_flip: 1.4, blow_kiss: 1.8};
+const ACT_DUR = {backflip: 1.5, frontflip: 1.5, jump: 1.55, spin: 1.75, dance: 4.8, nod: 1.2, shake_head: 1.3, bow: 2.0, wave: 3.0, smile: 2.0, think: 2.5, hair_flip: 1.4, blow_kiss: 1.8};
 function startAction(name) {
   if (!ACT_DUR[name]) return 0;
-  if (name === 'spin') { setPose('twirl'); return ACT_DUR.spin; }
+  if (name === 'spin') { playOnce('twirl'); return ACT_DUR.spin; }
+  if (name === 'jump') { playOnce('jump'); return ACT_DUR.jump; }
   if (name === 'wave') { waveBack(); return ACT_DUR.wave; }
   if (name === 'smile') { face.pokeT = 2; return ACT_DUR.smile; }
   if (name === 'think') { setPose('think'); setTimeout(() => { if (poseName === 'think') setPose('idle'); }, 2400); return ACT_DUR.think; }
@@ -677,7 +649,7 @@ function actPosture() {   // head / spine gestures layered on top of the pose
   if (ACT.name === 'dance') { cur.head.z += Math.sin(ACT.t * 6) * 0.1; cur.spine.z += Math.sin(ACT.t * 6) * 0.05; }
 }
 function setPose(name) {
-  if (name === 'twirl') { if (twirlT < 0) { prevPose = poseName === 'twirl' ? prevPose : poseName; twirlT = 0; poseName = 'twirl'; pose = POSES.twirl; } }
+  if (name === 'twirl') { if (!ANIM.one) playOnce('twirl'); return; }
   else { poseName = name; pose = POSES[name]; twirlT = -1; }
   document.querySelectorAll('#poses [data-pose]').forEach(b => b.classList.toggle('on', b.dataset.pose === poseName));
 }
@@ -705,6 +677,30 @@ function gazePoint() {
 const BSP = bone('spine03'), BCH = bone('spine01'), BNK = bone('neck01'), BHD = bone('head');
 const EYE = {L: bone('eye.L'), R: bone('eye.R')};
 const THIGH = {L: bone('upperleg01.L'), R: bone('upperleg01.R')};
+const LEGIK = makeLegIK(T, root, bone);                     // planted feet: knees bend, feet stay on the floor
+const CLAV = {L: bone('shoulder01.L'), R: bone('shoulder01.R')};
+/* ---- animation state machine: always-on living idle + looping movements + one-shot jump / twirl, all cross-faded */
+const ANIM = {one: null, oneT: 0, oneDur: 0, from: null, fromW: 0, last: blankLayer(), loopW: 0, loopName: null};
+const LOOPS = {hiprhythm: hipRhythmLayer, closesway: closeSwayLayer, playful: playfulLayer, stresstest: t => {   // rig QA: full jump, settle, weight-shift sway
+  const c = t % 6; if (c < 1.5) return jumpLayer(c / 1.5); const o = hipRhythmLayer(t); const w = sm01((c - 2.0) / 0.5) * (1 - sm01((c - 5.3) / 0.5)); return mixLayers(blankLayer(), o, w); }};
+function playOnce(name) { ANIM.from = ANIM.last; ANIM.fromW = 1; ANIM.one = name; ANIM.oneT = 0; ANIM.oneDur = {jump: 1.55, twirl: 1.75}[name]; }
+function animLayer(t, dt) {
+  let L = idleLayer(t);
+  const lname = LOOPS[MOVE.name] ? MOVE.name : null;
+  if (lname && lname !== ANIM.loopName && ANIM.loopName) { ANIM.from = ANIM.last; ANIM.fromW = 1; }   // loop → loop: cross-fade
+  if (lname) { ANIM.loopName = lname; MOVE.t += dt; }
+  ANIM.loopW += ((lname ? 1 : 0) - ANIM.loopW) * Math.min(1, dt / 0.12);                              // ≈0.35 s fade
+  if (ANIM.loopW > 0.002 && ANIM.loopName) L = mixLayers(L, LOOPS[ANIM.loopName](MOVE.t), easeInOutCubic(ANIM.loopW));
+  else if (!lname) ANIM.loopName = null;
+  if (ANIM.one) {
+    ANIM.oneT += dt; const u = ANIM.oneT / ANIM.oneDur, ol = ANIM.one === 'jump' ? jumpLayer(u) : twirlLayer(u);
+    const w = ANIM.one === 'twirl' ? sm01(ANIM.oneT / 0.3) * sm01((ANIM.oneDur - ANIM.oneT) / 0.3) : sm01((ANIM.oneDur - ANIM.oneT) / 0.25);
+    L = mixLayers(L, ol, w); if (ANIM.one === 'twirl') L.yaw = ol.yaw * (u < 1 ? 1 : 0);
+    if (u >= 1) ANIM.one = null;
+  }
+  if (ANIM.fromW > 0.002 && ANIM.from) { ANIM.fromW = Math.max(0, ANIM.fromW - dt / 0.35); L = mixLayers(L, ANIM.from, easeInOutCubic(ANIM.fromW)); }
+  ANIM.last = L; return L;
+}
 const cur = {spine: V3(), chest: V3(), head: V3(), look: V3()};
 let phonesS = 0;
 const face = {blink: 0, blinkPh: -1, blinkT: 2, talk: 0, talkT: 0, talkTarget: 0, smile: 0.5, jaw: 0, squint: 0, kiss: 0, browUp: 0, eyeX: 0, eyeY: 0};
@@ -721,21 +717,31 @@ function animate(t, dt) {
   actPosture();
   const br = Math.sin(face.bph || t * 1.7) * EXPRESSION.breathing * ({happy: 1.3, sad: 1.15}[MOOD.name] || 1), sway = Math.sin(t * 0.8);
   // hips sway with feet planted
-  const MV = moveOffsets(t, dt);
-  const hr = REST.get(HIPS); EUL.set(0, sway * 0.04 + MV.hy, sway * 0.022 + MV.hr, 'YXZ'); HIPS.quaternion.copy(hr.lq).premultiply(QD.setFromEuler(EUL));
-  HIPS.position.copy(hr.lp); HIPS.position.x += sway * 0.01 + MV.hx; HIPS.position.y += MV.lift; HIPS.position.z += MV.fwd;
+  const LY = animLayer(t, dt);
+  if (poseName === 'bye') { LY.cz -= 0.035; LY.shrugR = 0.45; LY.hz += 0.05; }                 // wave-back: torso leans, shoulder lifts
+  const hr = REST.get(HIPS); EUL.set(LY.ppitch, sway * 0.02 + LY.pyaw, sway * 0.011 + LY.proll, 'YXZ'); HIPS.quaternion.copy(hr.lq).premultiply(QD.setFromEuler(EUL));
+  { // pelvis translation is authored in body space (x side, y up, z forward) and converted into the bone's parent space
+    const wd = V3(LY.px + sway * 0.004, LY.py, LY.pz).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
+    HIPS.position.copy(hr.lp); if (HIPS.parent) { const pq = HIPS.parent.getWorldQuaternion(new T.Quaternion()).invert(), ps = HIPS.parent.getWorldScale(V3()); wd.applyQuaternion(pq).divide(ps); }
+    HIPS.position.add(wd); }
   root.updateMatrixWorld(true);
   for (const n of ['L', 'R']) { const r = REST.get(THIGH[n]); EUL.set(0, -sway * 0.04, -sway * 0.022, 'YXZ'); THIGH[n].quaternion.copy(r.lq); THIGH[n].updateMatrixWorld(); worldRotate(THIGH[n], 0, -sway * 0.04, -sway * 0.022 * 0); }
-  worldRotate(BSP, cur.spine.x + br * 0.006 + MV.sx, cur.spine.y, cur.spine.z + MV.sz); BSP.updateMatrixWorld(true);
-  worldRotate(BCH, cur.chest.x - br * 0.01 + MV.cx, cur.chest.y, cur.chest.z + MV.cz); BCH.updateMatrixWorld(true);
+  worldRotate(BSP, cur.spine.x + br * 0.006 + LY.sx, cur.spine.y, cur.spine.z + LY.sz); BSP.updateMatrixWorld(true);
+  worldRotate(BCH, cur.chest.x - br * (0.01 + 0.006 * LY.exhale) + LY.cx, cur.chest.y + LY.cy, cur.chest.z + LY.cz); BCH.updateMatrixWorld(true);
   worldRotate(BNK, cur.head.x * 0.35 + cur.look.x * 0.4, cur.head.y * 0.35 + cur.look.y * 0.4, cur.head.z * 0.3); BNK.updateMatrixWorld(true);
-  worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + Math.sin(t * 0.9) * 0.012, cur.head.y * 0.65 + cur.look.y * 0.6 + Math.sin(t * 0.6) * 0.025, cur.head.z * 0.7 + MV.hdz); BHD.updateMatrixWorld(true);
-  if (MV.hdx) { worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + MV.hdx, cur.head.y * 0.65 + cur.look.y * 0.6, cur.head.z * 0.7 + MV.hdz); BHD.updateMatrixWorld(true); }
+  worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + Math.sin(t * 0.9) * 0.012, cur.head.y * 0.65 + cur.look.y * 0.6 + Math.sin(t * 0.6) * 0.025 + LY.hy, cur.head.z * 0.7 + LY.hz); BHD.updateMatrixWorld(true);
+  if (LY.hx) { worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + Math.sin(t * 0.9) * 0.012 + LY.hx, cur.head.y * 0.65 + cur.look.y * 0.6 + Math.sin(t * 0.6) * 0.025 + LY.hy, cur.head.z * 0.7 + LY.hz); BHD.updateMatrixWorld(true); }
+  for (const n of ['L', 'R']) if (CLAV[n]) { const s_ = (n === 'L' ? 1 : -1) * ((LY.shrug || 0) + ((n === 'R' ? LY.shrugR : 0) || 0)); worldRotate(CLAV[n], 0, 0, s_ * 0.14); CLAV[n].updateMatrixWorld(true); }   // shrug: clavicles lift
   // arms
   for (const n of ['L', 'R']) {
     let tg = pose[n];
     if (pose.wave && n === 'R') tg = {...tg, w: [tg.w[0] + Math.sin(t * 8) * 0.05, tg.w[1] + Math.abs(Math.cos(t * 8)) * 0.01, tg.w[2]]};
     if (poseName === 'speak' && n === 'R') tg = {...tg, w: [tg.w[0] + Math.sin(t * 2.3) * 0.02, tg.w[1] + Math.sin(t * 3.1) * 0.025, tg.w[2]]};
+    { const a = LY.arm || 0, f = LY.armFlare || 0, sgn = n === 'L' ? 1 : -1;      // momentum arm swing, balance flare
+      let w = [tg.w[0] + sgn * f * 0.12, tg.w[1] + (a > 0 ? a * 0.36 : -a * 0.05), tg.w[2] + (a > 0 ? a * 0.2 : a * 0.17)];
+      if (n === 'R' && LY.hairTouch > 0.001) { const hp = REST.get(BHD).p, k = LY.hairTouch, goal = [hp.x - 0.085, hp.y - 0.01, hp.z + 0.05];   // brush near the bangs/temple
+        w = w.map((v, i) => v + (goal[i] - v) * k); tg = {...tg, pole: tg.pole.map((v, i) => v + ([hp.x - 0.4, hp.y - 0.3, hp.z - 0.2][i] - v) * k)}; }
+      tg = {...tg, w}; }
     solveArm(n, tg); const A = ARM[n]; A.cu.slerp(A.tu, k); A.cf.slerp(A.tf, k);
     A.U.quaternion.copy(A.cu); A.F.quaternion.copy(A.cf);
     A.twA += (A.twT - A.twA) * k; if (A.Tw) A.Tw.quaternion.copy(A.twLq).multiply(_q2.setFromAxisAngle(V3(0, 1, 0), A.twA));
@@ -745,13 +751,15 @@ function animate(t, dt) {
     for (const f of H.fingers) f.b.quaternion.copy(f.lq).multiply(_q2.setFromAxisAngle(V3(1, 0, 0), f.curl * HANDPOSE.curl));
   }
   // twirl
-  root.rotation.y = turntable(dt);
+  root.rotation.y = turntable(dt) + (LY.yaw || 0); root.position.y = LY.lift || 0;
   if (twirlT >= 0) {
     twirlT += dt / 1.35; const e = twirlT < 1 ? 0.5 - 0.5 * Math.cos(Math.PI * twirlT) : 1;
     root.rotation.y = yawNow + e * Math.PI * 2; root.position.y = Math.sin(Math.PI * clamp(twirlT, 0, 1)) * 0.05;
     if (twirlT >= 1.25) { root.rotation.y = yawNow; root.position.y = 0; twirlT = -1; setPose(prevPose); }
   }
   actStep(dt);
+  if (LEGIK && !(ACT.name === 'backflip' || ACT.name === 'frontflip')) { root.updateMatrixWorld(true); LEGIK.solve(LY.feet); }   // feet stay planted / roll onto the balls
+  if (LY.wink && !(face.wink > 0.1)) face.wink = 1;
   // face: blend toward the active expression
   const ex = EXPRS[EXPRESSION.preset === 'auto' ? POSE_EXPR[poseName] : EXPRESSION.preset] || EXPRS.idle, F = ex;
   face.blinkT -= dt; if (EXPRESSION.blink && face.blinkT < 0 && face.blinkPh < 0) { face.blinkPh = 0; const dbl = !face.dbl && Math.random() < 0.18; face.dbl = dbl; face.blinkT = dbl ? 0.32 : 2.5 + Math.random() * 3; }
@@ -1107,9 +1115,10 @@ const SPEECH = {on: false, muted: true, last: 0, voice: null};
 function pickVoice() { const vs = speechSynthesis.getVoices(); SPEECH.voice = vs.find(v => /en-US/i.test(v.lang) && /samantha|ava|allison|susan|zira|aria|jenny|google us english|female/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs.find(v => /samantha|female|zira|aria|jenny|google uk english female|karen|moira/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null; }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 let bubbleT = null;
-function bubble(text) { const b = $('bubble'); b.textContent = text; b.classList.add('show'); clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('show'), 4200); }
+function bubble(text) { const b = $('bubble'); if (CHAT.open) { b.classList.remove('show'); return; }   // the chat panel already shows (and announces) her words
+  b.textContent = text; b.classList.add('show'); clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('show'), 4200); }
 function say(text) {
-  bubble(text); SPEECH.last = performance.now();
+  bubble(text); SPEECH.last = performance.now(); SPEECH.text = text;
   if (SPEECH.muted || !('speechSynthesis' in window)) { SPEECH.on = true; setTimeout(() => { SPEECH.on = false; }, Math.min(3500, 60 * text.length)); return; }
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text), M_ = MOODS[MOOD.name];
   if (SPEECH.voice) u.voice = SPEECH.voice; u.pitch = M_.pitch; u.rate = M_.rate; u.volume = 1;
@@ -1262,7 +1271,7 @@ document.addEventListener('input', e => {
   if (e.target.classList.contains('lightspeed')) setFlirtLight({speed: +e.target.value});
 });
 setFlirtLight({});
-window.__nova.setHairColor = setHairColor; window.__nova.pip = (on) => { document.body.classList.toggle('observer', on); pipShow(on); }; window.__nova.setMove = (m) => setMove(m); window.__nova.BRAIN = BRAIN; window.__nova.MOODENG = MOODENG; window.__nova.HAIR = HAIR; window.__nova.FLIRT_LIGHT = FLIRT_LIGHT; window.__nova.setFlirtLight = setFlirtLight; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
+window.__nova.setHairColor = setHairColor; window.__nova.pip = (on) => { document.body.classList.toggle('observer', on); pipShow(on); }; window.__nova.setMove = (m) => setMove(m); window.__nova.ANIM = ANIM; window.__nova.dbg = () => { const h = V3(); BHD.getWorldPosition(h); const f = V3(); bone('foot.L').getWorldPosition(f); const p = V3(); HIPS.getWorldPosition(p); return {head: +h.y.toFixed(3), hips: +p.y.toFixed(3), footL: [+f.x.toFixed(3), +f.y.toFixed(3), +f.z.toFixed(3)], yaw: +root.rotation.y.toFixed(2), turn: +TURN.yaw.toFixed(2), hipsPos: HIPS.position.toArray().map(v => +v.toFixed(3)), parentScale: HIPS.parent ? HIPS.parent.getWorldScale(V3()).toArray().map(v=>+v.toFixed(3)) : null, one: ANIM.one, loop: ANIM.loopName, move: MOVE.name}; }; window.__nova.BRAIN = BRAIN; window.__nova.MOODENG = MOODENG; window.__nova.HAIR = HAIR; window.__nova.FLIRT_LIGHT = FLIRT_LIGHT; window.__nova.setFlirtLight = setFlirtLight; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
 function showGroup(g) {
   document.querySelectorAll('button[data-otab]').forEach(b => { const on = b.dataset.otab === g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.ogroup').forEach(d => d.hidden = d.dataset.group !== g);
@@ -1385,7 +1394,7 @@ function offlineReply(text) {
   const t = text.toLowerCase(), acts = localActions(t);
   if (acts.length) { queueActions(acts); const l = pick(ACT_LINES); say(l); if (BRAIN) BRAIN.remember('nova', l); return l; }
   const before = SPEECH.last; quickCommand(t);
-  if (SPEECH.last !== before) return $('bubble').textContent;
+  if (SPEECH.last !== before) return SPEECH.text;
   if (OUTFIT_CHANGE.t && performance.now() - OUTFIT_CHANGE.t < 200) return 'Changing…';
   const r = BRAIN ? BRAIN.offline(text, MOOD.name) : {say: pick(ML(LINES).mood)};
   if (r.intent === 'greet' || r.intent === 'bye') waveBack();
@@ -1571,7 +1580,7 @@ function setChatMode(m) {
   setChatStatus('');
 }
 function openChat(on) {
-  CHAT.open = on; document.body.classList.toggle('chatting', on); $('chat').hidden = !on;
+  CHAT.open = on; document.body.classList.toggle('chatting', on); $('chat').hidden = !on; if (on) $('bubble').classList.remove('show');
   if ($('chatbtn')) $('chatbtn').classList.toggle('on', on);
   if (on) {
     if (!$('chatlog').children.length) addMsg('nova', BRAIN && BRAIN.mem.name ? `Hey ${BRAIN.mem.name}! What's the scene today?` : 'Hey you! Talk to me about anything — or tell me to dance, twirl or change outfits.');
