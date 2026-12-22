@@ -14,10 +14,12 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=23';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=23';
-import {NovaVoice} from './src/audio/novaVoice.js?v=23';
-import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=23';
+import {NovaBrain} from './src/ai/novaBrain.js?v=24';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=24';
+import {NovaVoice} from './src/audio/novaVoice.js?v=24';
+import {LLM, PROVIDERS} from './src/ai/llmProviders.js?v=24';
+import {Utility, fmtClock, fmtSpoken} from './src/ai/utility.js?v=24';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=24';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -140,7 +142,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=23').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=24').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -230,8 +232,8 @@ for (const n of ['Boots', 'Boot_Upper_L', 'Boot_Upper_R']) if (meshes[n]) upgrad
 for (const n of ['Boot_ToeCap_L', 'Boot_ToeCap_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.4}, {rim: 0.2});
 for (const n of ['Boot_Sole_L', 'Boot_Sole_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.85, envMapIntensity: 0.4}, {rim: 0.08});
 for (const n of ['Boot_Laces_L', 'Boot_Laces_R']) if (meshes[n]) upgrade(meshes[n], {roughness: 0.8, envMapIntensity: 0.3}, {rim: 0.1});
-if (meshes.Eyes) upgrade(meshes.Eyes, {roughness: 0.3, emissive: new T.Color(1, 1, 1), emissiveMap: meshes.Eyes.material.map, emissiveIntensity: 0.12}, {rim: 0.1});
-if (meshes.Cornea) { meshes.Cornea.material = new T.MeshPhysicalMaterial({color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2, depthWrite: false}); meshes.Cornea.castShadow = false; meshes.Cornea.renderOrder = 2; }
+if (meshes.Eyes) upgrade(meshes.Eyes, {roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.06, ior: 1.376, emissive: new T.Color(1, 1, 1), emissiveMap: meshes.Eyes.material.map, emissiveIntensity: 0.12}, {rim: 0.1});
+if (meshes.Cornea) { meshes.Cornea.material = new T.MeshPhysicalMaterial({color: 0xffffff, roughness: 0.015, metalness: 0, ior: 1.376, specularIntensity: 1, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.01, envMapIntensity: 2.2, depthWrite: false}); meshes.Cornea.castShadow = false; meshes.Cornea.renderOrder = 2; }
 if (meshes.Eyelashes) { const m = meshes.Eyelashes.material; m.alphaTest = 0.4; m.transparent = false; m.side = T.DoubleSide; meshes.Eyelashes.castShadow = false; }
 for (const n of ['Teeth_Upper', 'Teeth_Lower']) if (meshes[n]) { upgrade(meshes[n], {color: C('#e8dfcc'), roughness: 0.34, clearcoat: 0.15, clearcoatRoughness: 0.25, envMapIntensity: 0.25, specularIntensity: 0.4}, {rim: 0}); meshes[n].castShadow = false; }
 for (const n of ['Gums_Upper', 'Gums_Lower', 'Tongue']) if (meshes[n]) { upgrade(meshes[n], {roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2}, {rim: 0.05, sss: 0.4}); meshes[n].castShadow = false; }
@@ -259,14 +261,16 @@ if (meshes.Hair_Strands) {
   hm.customDepthMaterial = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking, map: mat.map, alphaTest: 0.42});
 }
 if (meshes.Hair_Cap) {
-  const cm = new T.MeshStandardMaterial({color: HAIR.color.clone(), roughness: 0.6, metalness: 0, envMapIntensity: 0.2});
+  const cm = new T.MeshStandardMaterial({color: HAIR.color.clone(), roughness: 0.72, metalness: 0, envMapIntensity: 0.08});
   enhance(cm, {rim: 0.04, rimColor: C('#9fb8ff')});
   const base = cm.onBeforeCompile;
   cm.onBeforeCompile = (sh, r) => { base(sh, r);
-    sh.uniforms.scalpCol = {value: C('#b98a78')};
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCap;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCap = position;');
+    sh.uniforms.scalpCol = {value: C('#8c5f45')};
+    const hasDens = !!meshes.Hair_Cap.geometry.getAttribute('color_1');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCap; varying float vDens;' + (hasDens ? '\nattribute vec4 color_1;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCap = position; vDens = ' + (hasDens ? 'color_1.r' : '1.0') + ';');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vCap; uniform vec3 scalpCol;
+      varying vec3 vCap; varying float vDens; uniform vec3 scalpCol;
       float hh(float n) { return fract(sin(n) * 43758.5453); }
       float vn(float x) { float i = floor(x), f = fract(x); return mix(hh(i), hh(i + 1.0), f * f * (3.0 - 2.0 * f)); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -282,8 +286,11 @@ if (meshes.Hair_Cap) {
         float streak = vn(vCap.z * 1400.0 + (vCap.y - 1.6) * 300.0 * side) * 0.6 + vn(vCap.z * 3100.0) * 0.4;
         diffuseColor.rgb *= 0.78 + 0.42 * streak;
         diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol * (0.8 + 0.25 * streak), part * 0.9);
+        // hairline: skin-toned scalp shows between sparse roots, hair density builds over ~1 cm (no grey cap edge)
+        float roots = smoothstep(0.15, 0.95, vDens * (0.55 + 0.9 * streak));
+        diffuseColor.rgb = mix(scalpCol * (0.88 + 0.18 * streak), diffuseColor.rgb, roots);
       }`); };
-  cm.customProgramCacheKey = () => 'hair-cap-part-v1';
+  cm.customProgramCacheKey = () => 'hair-cap-part-v2';
   meshes.Hair_Cap.material = cm; HAIR.mats.push(cm);
 }
 function setHairColor(c, preset) {
@@ -458,7 +465,10 @@ const chainRoots = []; root.traverse(o => { if (o.isBone && /^(hair_.+_\d\d|gown
 for (const pre of chainRoots) { const bs = chainOf(pre); if (bs.length) CHAINS.push(new SpringChain(bs, pre.startsWith('gown') ? 'cloth' : 'hair', pre.startsWith('gown') ? SOFTCOL : HAIR_CHAIN_COL)); }
 for (let i = 1; i <= 3; i++) { const bs = []; for (let k = 1; k <= 3; k++) { const b = bone(`chain_0${i}_0${k}`); if (b) bs.push(b); } if (i === 3 && bone('tag_01')) bs.push(bone('tag_01'));
   if (bs.length) CHAINS.push(new SpringChain(bs, 'acc', SOFTCOL, 0.05)); }
-function stepSprings(dt) { const sub = 2; for (let s = 0; s < sub; s++) for (const c of CHAINS) c.update(dt / sub); }
+/* fixed 120 Hz physics clock: identical hair, cloth and body motion on 60 Hz, 90 Hz, 120 Hz or slower screens */
+const PSTEP = 1 / 120, PACC = {chain: 0, body: 0};
+function fixedSteps(key, dt, fn) { PACC[key] = Math.min(PACC[key] + dt, PSTEP * 8); let n = 0; while (PACC[key] >= PSTEP) { fn(PSTEP); PACC[key] -= PSTEP; n++; } return n; }
+function stepSprings(dt) { fixedSteps('chain', dt, h => { for (const c of CHAINS) c.update(h); }); }
 
 /* =================================================================== necklace (generic Verlet) */
 class Verlet {
@@ -811,9 +821,9 @@ function animate(t, dt) {
   face.eyeX += (ex2 - face.eyeX) * Math.min(1, dt * 10); face.eyeY += (ey - face.eyeY) * Math.min(1, dt * 10);
   for (const n of ['L', 'R']) { EYE[n].updateMatrixWorld(); worldRotate(EYE[n], -face.eyeY, face.eyeX, 0); }
   if (MOODENG) MOODENG.update(dt);
-  bodyTick(dt);
+  bodyTick(dt); camFocusTick(dt);
   root.updateMatrixWorld(true);
-  for (const sp of SPRINGS) sp.update(dt);
+  fixedSteps('body', dt, h => { for (const sp of SPRINGS) sp.update(h); });
   root.updateMatrixWorld(true);
   { const M_ = MOODS[MOOD.name], kk = Math.min(1, dt * 2); key.color.lerp(C(M_.key), kk); rimP.intensity += (M_.rimP * Math.PI - rimP.intensity) * kk; rimC.intensity += (M_.rimC * Math.PI - rimC.intensity) * kk;
     // Flirty: slow-breathing crimson -> neon pink -> electric blue -> deep purple on the two opposing rims and the fill bounce.
@@ -1134,9 +1144,13 @@ const VOICE = new NovaVoice({
   onEnd: () => { SPEECH.on = false; },
   onError: (eng, msg) => { console.warn('voice', eng, msg); if (!SPEECH.warned) { SPEECH.warned = true; bubble(/401|invalid|unauthor|quota/i.test(msg) ? `My ${eng === 'eleven' ? 'ElevenLabs' : 'OpenAI'} voice key didn’t work — using my device voice for now.` : 'My premium voice is unreachable — using my device voice for now.'); } }});
 function say(text) {
-  bubble(text); SPEECH.last = performance.now(); SPEECH.text = text;
+  bubble(speakable(text)); SPEECH.last = performance.now(); SPEECH.text = text;
   if (SPEECH.muted || CHAT.mode === 'chat') { VOICE.stop(); SPEECH.on = true; clearTimeout(SPEECH.muteT); SPEECH.muteT = setTimeout(() => { SPEECH.on = false; }, Math.min(3500, 60 * text.length)); return; }
-  VOICE.speak(text, {mood: MOOD.name, style: BRAIN ? BRAIN.mem.style : 'default'});
+  VOICE.speak(speakable(text), {mood: MOOD.name, style: BRAIN ? BRAIN.mem.style : 'default'});
+}
+function speakable(t) {
+  return String(t).replace(/```[\s\S]*?(```|$)/g, ' I put the code in the chat for you. ').replace(/`([^`]+)`/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '').replace(/^#+\s*/gm, '').replace(/\[\[[\s\S]*$/, '').replace(/\s+/g, ' ').trim();
 }
 function hush() { if (VOICE.speaking) VOICE.stop(); }   // interrupt her mid-sentence, like a real call
 function toggleVoice() {
@@ -1405,6 +1419,7 @@ function hear(text, via) {
 }
 /* offline brain: body actions and outfit/mood commands first, then the intent engine; returns what she said */
 function offlineReply(text) {
+  const u = UTIL.parse(text); if (u) { say(u.say); if (BRAIN) BRAIN.remember('nova', u.say); return u.say; }
   const t = text.toLowerCase(), acts = localActions(t);
   if (acts.length) { queueActions(acts); const l = pick(ACT_LINES); say(l); if (BRAIN) BRAIN.remember('nova', l); return l; }
   const before = SPEECH.last; quickCommand(t);
@@ -1467,8 +1482,59 @@ const CHAT = {open: false, mode: 'text', busy: false, history: [], rec: null, li
   key: (() => { try { return localStorage.getItem('nova.groqKey') || ''; } catch (e) { return ''; } })(),
   model: (() => { try { return localStorage.getItem('nova.groqModel') || 'openai/gpt-oss-20b'; } catch (e) { return 'openai/gpt-oss-20b'; } })()};
 try { CHAT.autoSee = localStorage.getItem('nova.autoSee') !== '0'; } catch (e) {}
-if (BRAIN && CHAT.key && !BRAIN.llm.key) BRAIN.setLLM({key: CHAT.key, model: CHAT.model});
-const aiReady = () => BRAIN ? BRAIN.llmReady() : !!CHAT.key;
+const LLMX = new LLM();
+/* ---------------- utility brain: notes, to-dos, reminders, focus timer / pomodoro, alarms */
+let chimeCtx = null;
+function chime(kind = 'done') {   // soft two-partial bell, gentle on the ears
+  try {
+    chimeCtx = chimeCtx || new (window.AudioContext || window.webkitAudioContext)(); const ac = chimeCtx; if (ac.state === 'suspended') ac.resume();
+    const notes = kind === 'reminder' ? [784, 1175] : kind === 'break' ? [659, 988] : [880, 1320, 1760];
+    notes.forEach((f, i) => { const t0 = ac.currentTime + i * 0.32;
+      for (const [mul, g0] of [[1, 0.16], [2.76, 0.035]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f * mul;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(g0, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.6);
+        o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 1.7); } });
+  } catch (e) {}
+}
+const UTIL = new Utility({
+  onChange: () => renderNotes(),
+  onTimer: () => timerUI(),
+  onTick: (t, left) => { timerUI(); if (!t.warned && t.total >= 3 * 6e4 && left <= 6e4) { t.warned = true; announce('One minute left on your ' + t.label.toLowerCase() + '.'); } },
+  onDone: (t, next) => {
+    chime(t.kind === 'pomodoro' && next ? 'break' : 'done');
+    const l = t.kind === 'alarm' ? 'Your alarm is going off — it’s ' + new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + '.'
+      : t.kind === 'pomodoro' && next ? 'Focus block done! Take a 5 minute break — stretch, water, look away from the screen.'
+      : t.kind === 'pomodoro' ? 'Break’s over. Ready for another round? Say “start pomodoro”.' : 'Time’s up! Your ' + fmtSpoken(t.total) + ' ' + t.label.toLowerCase() + ' is done.';
+    say(l); addMsg('nova', l); announce(l); timerUI(); if (EXPRESSION) try { EXPRESSION.set && EXPRESSION.set('happy'); } catch (e) {}
+  },
+  onReminder: it => { chime('reminder'); const l = 'Reminder: ' + it.text + '.'; say(l); addMsg('nova', l); announce(l); renderNotes(); }
+});
+setInterval(() => UTIL.tick(), 250);
+function timerUI() {
+  const b = $('ptimer'); if (!b) return; const t = UTIL.timer;
+  b.hidden = !t; for (const id of ['tmpause', 'tmstop']) { const e = $(id); if (e) e.disabled = !t; }
+  const tp = $('tmpause'); if (tp) tp.textContent = t && t.paused ? 'Resume' : 'Pause';
+  const st = $('tmstatus'); if (st) st.textContent = t ? `${t.label}: ${fmtClock(UTIL.left())} left${t.paused ? ' (paused)' : ''}` : 'No timer running.';
+  if (!t) return;
+  const left = UTIL.left(), frac = t.total ? left / t.total : 0, ring = b.querySelector('.tring');
+  b.querySelector('.ptxt').textContent = fmtClock(left); b.classList.toggle('paused', !!t.paused); b.dataset.kind = t.kind;
+  if (ring) ring.style.strokeDashoffset = String(62.83 * (1 - frac));
+  const lab = `${t.label}, ${fmtSpoken(left)} left${t.paused ? ', paused' : ''}. Activate to ${t.paused ? 'resume' : 'pause'}.`; if (b.getAttribute('aria-label') !== lab && (Date.now() / 1000 | 0) % 5 === 0 || t.paused) b.setAttribute('aria-label', lab);
+}
+function renderNotes() {
+  const ul = $('notelist'); if (!ul) return; ul.textContent = '';
+  const items = [...UTIL.tasks().filter(i => !i.done), ...UTIL.notes(), ...UTIL.tasks().filter(i => i.done)];
+  const cnt = $('notecount'); if (cnt) cnt.textContent = `${UTIL.tasks().filter(i => !i.done).length} open · ${UTIL.notes().length} notes`;
+  if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Nothing yet. Add one below, or say “remind me to…”.'; ul.appendChild(li); return; }
+  for (const it of items) {
+    const li = document.createElement('li'); li.className = it.kind + (it.done ? ' done' : '');
+    if (it.kind === 'task') { const id = 'nt_' + it.id, cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = id; cb.checked = it.done; cb.dataset.nid = it.id;
+      const lb = document.createElement('label'); lb.htmlFor = id; lb.textContent = it.text + (it.due && !it.done ? ' · ' + new Date(it.due).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : ''); li.append(cb, lb); }
+    else { const sp = document.createElement('span'); sp.className = 'ntxt'; sp.textContent = '📝 ' + it.text; li.appendChild(sp); }
+    const del = document.createElement('button'); del.className = 'tool ndel'; del.type = 'button'; del.textContent = 'Delete'; del.dataset.ndel = it.id; del.setAttribute('aria-label', 'Delete ' + (it.kind === 'task' ? 'task' : 'note') + ': ' + it.text); li.appendChild(del);
+    ul.appendChild(li);
+  }
+}
+const aiReady = () => LLMX.ready();
 try { const im = localStorage.getItem('nova.imode'); if (im === 'chat' || im === 'both' || im === 'voice') CHAT.mode = im; else CHAT.mode = 'both'; } catch (e) { CHAT.mode = 'both'; }
 const ACT_LINES = ['Watch this!', 'Okay, okay, here goes!', 'Ta-da!', 'Easy.', 'Like this?'];
 const ACT_WORDS = [['backflip', ['backflip', 'back flip', 'flip backwards', 'somersault']], ['frontflip', ['front flip', 'frontflip', 'flip forward']], ['jump', ['jump', 'hop']],
@@ -1497,23 +1563,70 @@ function systemPrompt() {
 Personality: witty, warm, observant and genuinely caring — a grounded, attentive companion. You understand American English and Indian English / Hinglish (yaar, bhai, scene, jugaad, chai, cricket, festivals, office grind, traffic, late-night coding); mirror Hinglish lightly only when the user uses it.
 Current mood is "${MOOD.name}" — let it colour your tone. In empathy mood validate their feelings; in sympathy mood be calm, slower and supportive when they share stress, fatigue, loss or frustration.
 What you remember about the user: ${BRAIN ? BRAIN.summary() || 'nothing yet' : 'nothing yet'}
-Keep every reply short and natural for speech: 1-3 sentences, under 45 words, no emojis, no markdown, no stage directions.
+Your words are spoken aloud: keep chat replies short and natural, 1-3 sentences, no emojis, no stage directions.
+Exception: when the user asks for code, a list, steps or a detailed explanation, give it properly — code in markdown fences with the language name, lists as "- " bullets. Never put the code itself in the spoken part.
+The user's notes, to-dos, reminders and timers are handled by the app itself; their open tasks: ${UTIL.tasks().filter(i => !i.done).map(i => i.text).slice(0, 5).join('; ') || 'none'}${UTIL.timer ? '; a ' + UTIL.timer.label.toLowerCase() + ' is running with ' + fmtSpoken(UTIL.left()) + ' left' : ''}.
 Keep it PG-13: playful flirting is fine, nothing sexually explicit, nothing hateful or dangerous.
 You can move your body. When the user asks you to do something physical (or it fits naturally), add actions from this exact list:
 backflip, frontflip, jump, spin, dance, wave, nod, shake_head, bow, smile, think, hair_flip, blow_kiss.
 You can also change your mood (flirty, happy, sad, empathy, sympathy) or outfit (latex, qipao, gown, bikini, denim, bodycon, satin, cutout, lace, sequin, lingerie) when asked. Party outfits: bodycon = ruched mini, satin = cowl-neck slip, cutout = one-shoulder dress, lace = lace party dress, sequin = sequin and feather mini.
 Right now: outfit "${OUTFIT.name}"; what you can see: ${seenNow()}.
-Reply ONLY with a JSON object: {"say": "<what you say>", "actions": ["..."], "mood": "<optional>", "outfit": "<optional>"}.`;
+Reply in plain text. If you want to move, change mood or outfit, end with ONE control line exactly like:
+[[do: wave, spin; mood: happy; outfit: bodycon]]
+(include only the parts you need; omit the line entirely when nothing should change).`;
+}
+function richInto(el, text) {   // safe markdown-lite: code fences with Copy, inline code, bullets, bold
+  el.textContent = '';
+  const parts = String(text).split(/```/);
+  parts.forEach((chunk, i) => {
+    if (i % 2) {
+      const nl = chunk.indexOf('\n'), lang = nl > 0 && /^[\w+#.-]{1,20}$/.test(chunk.slice(0, nl).trim()) ? chunk.slice(0, nl).trim() : '', code = (lang ? chunk.slice(nl + 1) : chunk).replace(/\n$/, '');
+      const box = document.createElement('div'); box.className = 'codebox';
+      const bar = document.createElement('div'); bar.className = 'codebar'; const lab = document.createElement('span'); lab.textContent = lang || 'code'; bar.appendChild(lab);
+      const cp = document.createElement('button'); cp.className = 'copybtn'; cp.type = 'button'; cp.textContent = 'Copy'; cp.setAttribute('aria-label', 'Copy ' + (lang ? lang + ' ' : '') + 'code');
+      cp.addEventListener('click', () => copyText(code, cp)); bar.appendChild(cp);
+      const pre = document.createElement('pre'), c = document.createElement('code'); c.textContent = code; pre.appendChild(c); pre.tabIndex = 0; pre.setAttribute('aria-label', (lang || 'code') + ' block');
+      box.appendChild(bar); box.appendChild(pre); el.appendChild(box); return;
+    }
+    let list = null;
+    for (const line of chunk.split('\n')) {
+      const b = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (b) { if (!list) { list = document.createElement(/^\s*\d/.test(line) ? 'ol' : 'ul'); el.appendChild(list); } const li = document.createElement('li'); inlineInto(li, b[1]); list.appendChild(li); continue; }
+      list = null; if (!line.trim()) continue;
+      const p = document.createElement('p'); p.className = 'ln'; inlineInto(p, line); el.appendChild(p);
+    }
+  });
+}
+function inlineInto(el, line) {
+  for (const seg of line.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
+    if (!seg) continue;
+    if (/^`[^`]+`$/.test(seg)) { const c = document.createElement('code'); c.textContent = seg.slice(1, -1); el.appendChild(c); }
+    else if (/^\*\*[^*]+\*\*$/.test(seg)) { const b = document.createElement('strong'); b.textContent = seg.slice(2, -2); el.appendChild(b); }
+    else el.appendChild(document.createTextNode(seg));
+  }
+}
+async function copyText(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (er) {} ta.remove();
+  }
+  if (btn) { btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { btn.textContent = 'Copy'; }, 1800); }
+  announce(ok ? 'Code copied to clipboard.' : 'Could not copy. Select the code and copy it manually.');
 }
 function addMsg(who, text, link) {
   const log = $('chatlog'); if (!log) return;
-  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text;
+  const d = document.createElement('div'); d.className = 'msg ' + who; if (who === 'nova') richInto(d, text); else d.textContent = text;
   if (link && /^https:\/\//.test(link.url)) { const a = document.createElement('a'); a.href = link.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'msglink'; a.textContent = link.label + ' ↗'; d.appendChild(document.createElement('br')); d.appendChild(a); }
   log.appendChild(d);
   while (log.children.length > 60) log.removeChild(log.firstChild);
-  log.scrollTop = log.scrollHeight;
+  log.scrollTop = log.scrollHeight; return d;
 }
-async function groq(messages) {
+async function groq(messages) {   // non-streaming call (camera remarks); first message is the system prompt
+  const sys = messages[0] && messages[0].role === 'system' ? messages[0].content : systemPrompt();
+  return LLMX.chat({system: sys, messages: messages.filter(m => m.role !== 'system'), maxTokens: 220});
+}
+async function groqLegacy(messages) {
   if (BRAIN) { try { return await BRAIN.llmChat(messages); } catch (e) { const er = new Error(e.message); er.status = /401|invalid.*key|unauthor/i.test(e.message) ? 401 : /429|rate/i.test(e.message) ? 429 : 0; throw er; } }
   const body = {model: CHAT.model, messages, temperature: 0.85, max_completion_tokens: 400, response_format: {type: 'json_object'}};
   if (/gpt-oss/.test(CHAT.model)) body.reasoning_effort = 'low';
@@ -1523,31 +1636,49 @@ async function groq(messages) {
   const j = await r.json(); return (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
 }
 function parseReply(txt) {
-  let o = null; const m = txt && txt.match(/\{[\s\S]*\}/);
-  if (m) try { o = JSON.parse(m[0]); } catch (e) {}
-  if (!o) o = {say: (txt || '').replace(/[{}"]/g, '').trim()};
-  o.say = String(o.say || '').replace(/\*[^*]*\*/g, '').trim().slice(0, 400);
+  txt = String(txt || '').trim(); let o = null;
+  if (/^\s*\{[\s\S]*"say"[\s\S]*\}\s*$/.test(txt)) try { o = JSON.parse(txt.match(/\{[\s\S]*\}/)[0]); } catch (e) {}   // older JSON-style replies
+  if (!o) {
+    o = {}; const ctl = txt.match(/\[\[([\s\S]*?)\]\]\s*$/);
+    if (ctl) { txt = txt.slice(0, ctl.index).trim();
+      for (const part of ctl[1].split(';')) { const k = (part.split(':')[0] || '').trim().toLowerCase(), v = (part.split(':').slice(1).join(':') || '').trim().toLowerCase(); if (!v) continue;
+        if (k === 'do' || k === 'actions') o.actions = v.split(/[,\s]+/).filter(Boolean); else if (k === 'mood') o.mood = v; else if (k === 'outfit') o.outfit = v; } }
+    o.say = txt;
+  }
+  o.say = String(o.say || '').replace(/(^|\s)\*[^*\n`]{1,60}\*(?=\s|$)/g, ' ').trim().slice(0, 6000);   // drop *stage directions*, keep **bold**
   return o;
 }
+const visibleText = t => String(t).replace(/\[\[[\s\S]*$/, '').trimEnd();
 function applyReply(o) {
   if (o.mood && AUTO_MOODS.includes(o.mood) && o.mood !== MOOD.name && MOODCTL.auto) { setMood(o.mood, false, 'auto'); if (MOODENG) MOODENG.force(o.mood); }
   if (o.outfit && OUTFIT_LABEL[o.outfit] && o.outfit !== OUTFIT.name) setOutfit(o.outfit, false);
   const done = queueActions(Array.isArray(o.actions) ? o.actions : []);
-  if (o.say) { say(o.say); addMsg('nova', o.say); if (BRAIN) BRAIN.remember('nova', o.say); }
+  if (o.say) { say(o.say); if (o.el) richInto(o.el, o.say); else addMsg('nova', o.say); if (BRAIN) BRAIN.remember('nova', speakable(o.say).slice(0, 300)); }
   return done;
 }
 async function sendChat(text, via) {
   text = String(text || '').trim(); if (!text) return;
   addMsg('you', text); hear(text, via);
+  const u = UTIL.parse(text);   // notes, tasks, reminders and timers run on-device, even with a model connected
+  if (u) { say(u.say); addMsg('nova', u.say); if (BRAIN) BRAIN.remember('nova', u.say); return; }
   if (!aiReady()) { REPLY_LINK.v = null; const r = offlineReply(text); if (r) addMsg('nova', r, REPLY_LINK.v); return; }
   if (CHAT.busy) return; CHAT.busy = true; setChatStatus('NOVA is thinking…');
   CHAT.history.push({role: 'user', content: text}); CHAT.history = CHAT.history.slice(-16);
+  let el = null, lastPaint = 0;
   try {
-    const o = parseReply(await groq([{role: 'system', content: systemPrompt()}, ...CHAT.history]));
-    CHAT.history.push({role: 'assistant', content: JSON.stringify({say: o.say, actions: o.actions || []})});
+    const full = await LLMX.chat({system: systemPrompt(), messages: CHAT.history, onToken: so => {   // stream tokens into a live bubble
+      if (!el) { el = addMsg('nova', ''); el.classList.add('streaming'); el.setAttribute('aria-busy', 'true'); setChatStatus('NOVA is typing…'); }
+      const now = performance.now(); if (now - lastPaint < 60) return; lastPaint = now;
+      richInto(el, visibleText(so)); const log = $('chatlog'); log.scrollTop = log.scrollHeight;
+    }});
+    const o = parseReply(full); if (el) { el.classList.remove('streaming'); el.removeAttribute('aria-busy'); o.el = el; }
+    if (!o.say && !(o.actions || []).length) o.say = 'Hmm, I blanked for a second. Say that again?';
+    CHAT.history.push({role: 'assistant', content: full.slice(0, 4000)});
     applyReply(o);
   } catch (e) {
-    const msg = e.status === 401 ? 'That Groq key didn’t work. Check it in Chat settings.' : e.status === 429 ? 'Groq says we’re going too fast. Give me a few seconds.' : 'I lost my connection for a second. Try again?';
+    if (el) el.remove();
+    const pname = LLMX.info().label;
+    const msg = e.message === 'ollama-unreachable' ? 'I can’t reach Ollama on this computer. Start Ollama with OLLAMA_ORIGINS allowing this site, then try again.' : e.status === 401 || e.status === 403 ? `That ${pname} key didn’t work. Check it in Menu, Brain.` : e.status === 404 ? `${pname} doesn’t know that model name. Check it in Menu, Brain.` : e.status === 429 ? `${pname} says we’re going too fast. Give me a few seconds.` : 'I lost my connection for a second. Try again?';
     say(msg); addMsg('sys', msg);
     const acts = localActions(text); if (acts.length) queueActions(acts);
   } finally { CHAT.busy = false; setChatStatus(''); }
@@ -1558,7 +1689,7 @@ async function chatVision(cls, all) {   // spontaneous remark about something ne
   try {
     const o = parseReply(await groq([{role: 'system', content: systemPrompt()}, ...CHAT.history.slice(-6),
       {role: 'user', content: `[camera event — not typed by the user] You just noticed a ${cls}${all.length > 1 ? ' (also in view: ' + [...new Set(all)].filter(c => c !== cls).join(', ') + ')' : ''}. Say one short spontaneous remark about it in character, as if talking to the user. Actions optional.`}]));
-    CHAT.history.push({role: 'assistant', content: JSON.stringify({say: o.say})}); CHAT.history = CHAT.history.slice(-16);
+    CHAT.history.push({role: 'assistant', content: o.say}); CHAT.history = CHAT.history.slice(-16);
     applyReply(o);
   } catch (e) { react(cls); } finally { CHAT.busy = false; }
 }
@@ -1711,7 +1842,27 @@ function bodyTick(dt) {   // 0.35 s cubic blend between builds / hair lengths
   for (const k of ['athletic', 'skinny', 'hair']) if (k in bodyAnim.to) BODY.cur[k] = bodyAnim.from[k] + (bodyAnim.to[k] - bodyAnim.from[k]) * e;
   applyBody(); if (bodyAnim.t >= 1) bodyAnim = null;
 }
-function setBodySlider(k, v) { BODY[k] = v; if (k !== 'height') BODY.custom = true; applyBody(); saveBody(); bodyUI(); }
+function setBodySlider(k, v) { BODY[k] = v; if (k !== 'height') BODY.custom = true; applyBody(); saveBody(); bodyUI(); if (k !== 'height') focusBody(k); }
+/* while a shape slider moves, ease the camera in on that region so the change is easy to see, then ease back */
+const CAMF = {on: false, until: 0, home: null, aim: null, k: 0};
+function focusBody(part) {
+  if ((renderer.xr && renderer.xr.isPresenting) || MODE.ar !== 'off') return;
+  const s = BODY.height / 175, y = {bust: 1.24, hips: 0.98, thighs: 0.74}[part] * s;
+  if (!CAMF.on) CAMF.home = {pos: camera.position.clone(), target: controls.target.clone()};
+  const dir = camera.position.clone().sub(controls.target); dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1); dir.normalize();
+  const side = part === 'hips' ? 0.35 : 0;   // a slight three-quarter angle reads hip width and glute shape better
+  if (side) dir.applyAxisAngle(V3(0, 1, 0), side).normalize();
+  const D = 1.45, sheet = innerWidth < 768 && !$('drawer').hidden;   // phone bottom sheet covers the lower ~72%: lift the region into the visible strip
+  const ty = y - (sheet ? 0.68 * D * Math.tan(camera.fov * Math.PI / 360) : 0);
+  CAMF.aim = {target: V3(root.position.x, root.position.y + ty, root.position.z), pos: V3(root.position.x, root.position.y + ty + 0.05, root.position.z).add(dir.multiplyScalar(D))};
+  CAMF.on = true; CAMF.until = performance.now() + 2500;
+}
+function camFocusTick(dt) {
+  if (!CAMF.on) return; const back = performance.now() > CAMF.until, goal = back ? CAMF.home : CAMF.aim;
+  const a = 1 - Math.exp(-dt * (back ? 3 : 6));
+  camera.position.lerp(goal.pos, a); controls.target.lerp(goal.target, a); controls.update();
+  if (back && camera.position.distanceTo(goal.pos) < 0.005) { CAMF.on = false; }
+}
 function resetBody() { Object.assign(BODY, {bust: 1, hips: 1, thighs: 1, height: 175}); setPhysique('slim'); setHairLength(1); applyBody(); saveBody(); bodyUI(); }
 const EYE_PRESETS = {espresso: ['Espresso brown', '#3b2414'], honey: ['Warm honey', '#a8681f'], hazel: ['Hazel green', '#6b6a2a'], ice: ['Ice blue', '#7fb6d9'], emerald: ['Emerald', '#1f8a5a'], violet: ['Violet', '#7a4bc4'], obsidian: ['Obsidian', '#141014']};
 const EYEMAT = {u: null};
@@ -1737,7 +1888,7 @@ function bodyUI() {
   document.querySelectorAll('button[data-hairlen]').forEach(b => { const on = +b.dataset.hairlen === BODY.hair; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 bodyMeshes(); applyBody(); setEyeColor(BODY.eyeHex || '#3b2414', BODY.eye); bodyUI();   // restore the saved look
-window.__nova.BODY = BODY; window.__nova.applyBody = applyBody; window.__nova.setPhysique = setPhysique; window.__nova.setEyeColor = setEyeColor; window.__nova.setHairLength = setHairLength;
+window.__nova.PACC = PACC; window.__nova.BODY = BODY; window.__nova.applyBody = applyBody; window.__nova.setPhysique = setPhysique; window.__nova.setEyeColor = setEyeColor; window.__nova.setHairLength = setHairLength;
 
 /* =================================================================== presence: is NOVA listening / watching? */
 const PRES = {mic: null, cam: null, hearing: 0, audio: null};
@@ -1811,7 +1962,7 @@ $('overlay').addEventListener('click', e => {
 function drawer(on) {
   const d = $('drawer'); if (on === undefined) on = d.hidden; d.hidden = !on; document.body.classList.toggle('drawer-open', on);
   $('drawerbtn').setAttribute('aria-expanded', on); $('drawerbtn').classList.toggle('on', on);
-  if (on) { updateMemSum(); try { voiceUI(); } catch (e) {} const l = $('llmendpoint'); if (l && BRAIN) { l.value = BRAIN.llm.endpoint; $('llmmodel').value = BRAIN.llm.model; $('llmkey').value = BRAIN.llm.key ? '••••••••' + BRAIN.llm.key.slice(-4) : ''; } $('autosee').checked = CHAT.autoSee; d.querySelector('summary').focus(); }
+  if (on) { updateMemSum(); try { voiceUI(); } catch (e) {} brainUI(); renderNotes(); timerUI(); $('autosee').checked = CHAT.autoSee; d.querySelector('summary').focus(); }
   else $('drawerbtn').focus();
   resize();
 }
@@ -1826,6 +1977,15 @@ function voiceUI() {
   sel.value = keep || '';
   const pv = VOICE.pickBrowserVoice(VOICE.accentFor(BRAIN ? BRAIN.mem.style : 'default'));
   $('vnow').textContent = 'Speaking with: ' + (eng === 'eleven' ? 'ElevenLabs streaming' : eng === 'openai' ? 'OpenAI speech (' + c.openaiVoice + ')' : 'device voice' + (pv ? ' — ' + pv.name : ''));
+}
+function brainUI(p) {
+  const sel = $('llmprov'); if (!sel) return; p = p || LLMX.provider; sel.value = p; const i = PROVIDERS[p];
+  const kw = $('llmkeywrap'), ew = $('llmepwrap'), mw = $('llmmodelwrap');
+  kw.hidden = !i.needsKey && p !== 'custom'; ew.hidden = !(p === 'ollama' || p === 'custom'); mw.hidden = p === 'offline';
+  const k = LLMX.key(p); $('llmkey').value = k ? '••••••••' + k.slice(-4) : ''; $('llmkey').placeholder = i.keyHint || 'optional';
+  $('llmmodel').value = LLMX.model(p); $('llmmodel').placeholder = i.model || ''; $('llmendpoint').value = LLMX.endpoint(p);
+  const hint = {offline: 'NOVA uses her built-in brain — no setup, no key, works offline.', groq: 'Fast and has a free tier. Create a key at console.groq.com.', openai: 'Create a key at platform.openai.com.', gemini: 'Create a key in Google AI Studio.', claude: 'Create a key at console.anthropic.com.', ollama: 'Runs on your own computer. Start Ollama with OLLAMA_ORIGINS set to this site’s address so the browser can reach it.', custom: 'Any OpenAI-compatible chat endpoint.'}[p];
+  $('llmhint').textContent = hint; $('llmnow').textContent = 'Now using: ' + (LLMX.ready() ? LLMX.info().label + ' · ' + LLMX.model() : 'built-in brain');
 }
 function updateMemSum() { const e = $('memsum'); if (e) e.textContent = BRAIN ? (BRAIN.summary() || 'Nothing remembered yet.') : 'Memory unavailable.'; }
 function setPhys(k, v) {
@@ -1872,14 +2032,27 @@ $('overlay').addEventListener('click', e => {
   }
   if (b.id === 'vclear') { VOICE.clearKeys(); voiceUI(); bubble('Voice keys removed. Using my device voice.'); }
   if (b.id === 'memclear') { if (BRAIN) BRAIN.clearMemory(); updateMemSum(); bubble('Memory cleared.'); }
-  if (b.id === 'llmsave' && BRAIN) {
-    const k = $('llmkey').value.trim(), o = {endpoint: $('llmendpoint').value.trim() || 'https://api.groq.com/openai/v1/chat/completions', model: $('llmmodel').value.trim() || 'openai/gpt-oss-20b'};
-    if (k && !k.startsWith('••')) o.key = k; BRAIN.setLLM(o); CHAT.autoSee = $('autosee').checked;
-    try { localStorage.setItem('nova.autoSee', CHAT.autoSee ? '1' : '0'); localStorage.removeItem('nova.groqKey'); } catch (e) {}
-    $('llmkey').value = BRAIN.llm.key ? '••••••••' + BRAIN.llm.key.slice(-4) : ''; bubble(aiReady() ? 'Brain upgraded — model connected.' : 'Saved. Using my built-in brain.');
+  if (b.id === 'llmsave') {
+    const p = $('llmprov').value, k = $('llmkey').value.trim(), o = {model: $('llmmodel').value.trim()};
+    if (k && !k.startsWith('••')) o.key = k; if (p === 'ollama' || p === 'custom') o.endpoint = $('llmendpoint').value.trim();
+    LLMX.set(p, o); CHAT.autoSee = $('autosee').checked; CHAT.history = [];
+    try { localStorage.setItem('nova.autoSee', CHAT.autoSee ? '1' : '0'); } catch (e) {}
+    brainUI(); const m = LLMX.ready() ? `Brain switched to ${LLMX.info().label}.` : p === 'offline' ? 'Using my built-in brain.' : `Saved — add your ${LLMX.info().label} key to switch.`; bubble(m); announce(m);
   }
-  if (b.id === 'llmclear' && BRAIN) { BRAIN.clearLLM(); CHAT.key = ''; try { localStorage.removeItem('nova.groqKey'); } catch (e) {} $('llmkey').value = ''; bubble('Key removed. Using my built-in brain.'); }
+  if (b.id === 'llmtest') { if (!aiReady()) { announce('Add a key first, then test.'); bubble('Add a key first, then test.'); } else { openChat(true); sendChat('Say hi in one short sentence so I know you are connected.', 'chat'); } }
+  if (b.id === 'llmclear') { LLMX.forget(); brainUI(); const m = 'Key removed for ' + LLMX.info().label + '. Using my built-in brain unless another is set.'; bubble(m); announce(m); }
+  if (b.id === 'noteadd') { const inp = $('noteinput'), v = inp.value.trim(); if (v) { const kind = $('notekind').value; const it = UTIL.add(kind, v); inp.value = ''; announce((kind === 'task' ? 'Task added: ' : 'Note saved: ') + it.text); inp.focus(); } }
+  if (b.dataset.ndel) { const it = UTIL.remove(b.dataset.ndel); if (it) announce('Deleted: ' + it.text); const f = $('noteinput'); if (f) f.focus(); }
+  if (b.id === 'noteclear') { const n = UTIL.clearDone(); announce(n ? `Cleared ${n} finished.` : 'Nothing finished to clear.'); }
+  if (b.dataset.tmin) { const m = +b.dataset.tmin; UTIL.startTimer(m * 6e4, m === 25 ? 'Pomodoro focus' : 'Focus timer', m === 25 ? 'pomodoro' : 'timer'); announce(`${m} minute ${m === 25 ? 'pomodoro' : 'timer'} started.`); }
+  if (b.id === 'tmpause') { if (UTIL.timer && UTIL.timer.paused) UTIL.resume(); else UTIL.pause(); announce(UTIL.timer ? (UTIL.timer.paused ? 'Timer paused.' : 'Timer resumed.') : ''); }
+  if (b.id === 'tmstop') { UTIL.stop(); announce('Timer cancelled.'); }
 });
+$('llmprov').addEventListener('change', e => brainUI(e.target.value));
+$('drawer').addEventListener('change', e => { if (e.target.dataset && e.target.dataset.nid) { const it = UTIL.toggle(e.target.dataset.nid, e.target.checked); if (it) announce((it.done ? 'Done: ' : 'Reopened: ') + it.text); } });
+$('noteinput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('noteadd').click(); } });
+$('ptimer').addEventListener('click', () => { if (!UTIL.timer) return; if (UTIL.timer.paused) UTIL.resume(); else UTIL.pause(); announce(UTIL.timer.paused ? 'Timer paused.' : 'Timer resumed.'); });
+timerUI(); if (UTIL.timer && UTIL.timer.missed) { UTIL.tick(); }
 $('autosee').addEventListener('change', e => { CHAT.autoSee = e.target.checked; try { localStorage.setItem('nova.autoSee', CHAT.autoSee ? '1' : '0'); } catch (er) {} });
 // keyboard: M menu, O Observer, hold Space to talk (not while typing)
 const typing = e => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable;

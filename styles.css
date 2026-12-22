@@ -253,3 +253,39 @@ body.menu #presence{display:none}
 .msg .msglink{display:inline-block;margin-top:8px;color:#7fe7ff;font-weight:700;text-decoration:underline;word-break:break-word}
 .msg .msglink:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #drawer select{width:100%;box-sizing:border-box;min-height:44px;border-radius:10px;border:1px solid #ffffff2a;background:#0b0620;color:#fff;padding:0 10px;font:14px Outfit,sans-serif}
+/* ---- v24: timer badge, notes, code blocks, streaming */
+#presence .ptimer{pointer-events:auto;gap:6px}
+.ptimer .tsvg{width:18px;height:18px;transform:rotate(-90deg)}
+.ptimer .tbg{fill:none;stroke:rgba(255,255,255,.18);stroke-width:3}
+.ptimer .tring{fill:none;stroke:#ff4fc0;stroke-width:3;stroke-linecap:round;stroke-dasharray:62.83;stroke-dashoffset:0;transition:stroke-dashoffset .25s linear}
+.ptimer[data-kind=alarm] .tring{stroke:#ffc24f}.ptimer[data-kind=pomodoro] .tring{stroke:#7ff0c8}
+.ptimer.paused{opacity:.75}.ptimer.paused .ptxt::after{content:' ❚❚';font-size:.75em}
+.ptimer .ptxt{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:left}
+#drawer .seg.four{grid-template-columns:repeat(4,1fr)}
+.notelist{list-style:none;margin:6px 0 10px;padding:0;display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto}
+.notelist li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);font-size:14px;line-height:1.35}
+.notelist li.empty{color:#b9b0c9;font-style:italic}
+.notelist li label,.notelist li .ntxt{flex:1;cursor:pointer;word-break:break-word}
+.notelist li input[type=checkbox]{width:22px;height:22px;accent-color:#ff4fc0;flex:none}
+.notelist li.done label{text-decoration:line-through;opacity:.6}
+.notelist .ndel{flex:none;padding:6px 10px;min-height:36px;font-size:12px}
+.noteadd{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-bottom:8px}
+.noteadd input,.noteadd select{min-height:44px}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.msg .ln{margin:0 0 6px}.msg .ln:last-child{margin-bottom:0}
+.msg ul,.msg ol{margin:4px 0 8px;padding-left:20px}.msg li{margin:2px 0}
+.msg code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:rgba(0,0,0,.35);padding:1px 5px;border-radius:5px}
+.codebox{margin:8px 0;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:#0c0a12}
+.codebar{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 4px 12px;background:rgba(255,255,255,.06);font-size:12px;color:#cfc6de;text-transform:lowercase}
+.copybtn{min-height:36px;min-width:72px;padding:6px 12px;border-radius:9px;border:1px solid rgba(255,79,192,.5);background:rgba(255,79,192,.14);color:#fff;font-weight:700;font-size:13px;cursor:pointer}
+.copybtn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.codebox pre{margin:0;padding:10px 12px;overflow:auto;max-height:46vh;font-size:13px;line-height:1.5;white-space:pre;tab-size:2}
+.codebox pre code{background:none;padding:0;font-size:inherit}
+.codebox pre:focus-visible{outline:2px solid #ff4fc0;outline-offset:-2px}
+.msg.streaming::after{content:'▍';animation:blink 1s steps(1) infinite;color:#ff4fc0;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.msg.streaming::after{animation:none}.ptimer .tring{transition:none}}
+.pchip[hidden]{display:none!important}
+@media (max-width:560px){#presence{top:calc(62px + env(safe-area-inset-top));gap:6px}#presence .pchip{min-height:36px;padding:0 10px 0 8px;font-size:13px;gap:5px}#presence .pico{display:none}}
+@media (min-width:768px) and (max-width:1024px){body.drawer-open #presence{left:calc(50% - 170px)}}
+@media (min-width:1025px){body.drawer-open #presence{left:calc(50% - 190px)}}

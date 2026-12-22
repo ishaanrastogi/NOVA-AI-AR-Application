@@ -29,6 +29,7 @@
   <div id="presence" aria-label="What NOVA can sense">
     <button id="pmic" class="pchip" data-state="off" aria-pressed="false" title="Tap to let NOVA listen"><span class="pdot" aria-hidden="true"></span><span class="pico" aria-hidden="true">🎙</span><span class="ptxt">Mic off</span></button>
     <button id="pcam" class="pchip" data-state="off" aria-pressed="false" title="Tap to let NOVA see you (Observer)"><span class="pdot" aria-hidden="true"></span><span class="pico" aria-hidden="true">📷</span><span class="ptxt">Camera off</span></button>
+    <button id="ptimer" class="pchip ptimer" hidden aria-label="Timer"><svg class="tsvg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="tbg"/><circle cx="12" cy="12" r="10" class="tring"/></svg><span class="ptxt">0:00</span></button>
   </div>
   <div id="pannounce" class="sr" role="status" aria-live="polite"></div>
   <div id="bubble" role="status" aria-live="polite"></div>
@@ -92,15 +93,31 @@
       <div class="seg three" role="group" aria-label="Interaction mode"><button data-imode="chat" aria-pressed="false">Chat</button><button data-imode="both" class="on" aria-pressed="true">Voice + Chat</button><button data-imode="voice" aria-pressed="false">Voice only</button></div>
       <button id="chatbtn" class="tool wide" aria-controls="chat">Open conversation</button>
       <p class="label">Brain</p>
-      <p class="note">NOVA works offline with her built-in brain. To upgrade her, add any OpenAI-compatible endpoint (for example Groq) and your own key. The key stays in this browser and is sent only to that endpoint.</p>
-      <label for="llmendpoint">Endpoint</label><input id="llmendpoint" spellcheck="false" autocomplete="off" placeholder="https://api.groq.com/openai/v1/chat/completions">
-      <label for="llmkey">API key (optional for a local endpoint)</label><input id="llmkey" type="password" spellcheck="false" autocomplete="off" placeholder="gsk_…">
-      <label for="llmmodel">Model</label><input id="llmmodel" spellcheck="false" autocomplete="off" list="llmmodels" placeholder="openai/gpt-oss-20b"><datalist id="llmmodels"><option value="openai/gpt-oss-20b"><option value="openai/gpt-oss-120b"><option value="llama3.1"></datalist>
+      <p class="note">NOVA works offline with her built-in brain. To upgrade her, pick a provider and add your own key. Keys stay in this browser and go only to that provider.</p>
+      <label for="llmprov">Provider</label>
+      <select id="llmprov"><option value="offline">Built-in (offline, no key)</option><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="ollama">Ollama (runs on this computer)</option><option value="custom">Custom (OpenAI-compatible)</option></select>
+      <p class="note" id="llmhint"></p>
+      <div id="llmkeywrap"><label for="llmkey">API key</label><input id="llmkey" type="password" spellcheck="false" autocomplete="off"></div>
+      <div id="llmmodelwrap"><label for="llmmodel">Model</label><input id="llmmodel" spellcheck="false" autocomplete="off"></div>
+      <div id="llmepwrap" hidden><label for="llmendpoint">Endpoint</label><input id="llmendpoint" spellcheck="false" autocomplete="off" placeholder="http://localhost:11434/v1/chat/completions"></div>
       <label class="chk"><input type="checkbox" id="autosee" checked> Let NOVA comment on what her camera sees</label>
-      <div class="row"><button id="llmsave" class="tool">Save brain settings</button><button id="llmclear" class="tool">Remove key</button></div>
+      <div class="row"><button id="llmsave" class="tool">Save brain settings</button><button id="llmtest" class="tool">Test</button><button id="llmclear" class="tool">Remove key</button></div>
+      <p class="note" id="llmnow" aria-live="polite"></p>
       <p class="label">Memory</p>
       <p class="note" id="memsum">Nothing remembered yet.</p>
       <button id="memclear" class="tool wide">Clear memory</button>
+    </details>
+    <details class="sec" id="notesec"><summary>Notes, To-Do &amp; Timer</summary>
+      <p class="note">Or just say: “remind me to call Mom in 10 minutes”, “add task buy milk”, “take a note…”, “start a 25 minute timer”, “start pomodoro”, “set an alarm for 7:30”.</p>
+      <p class="label">Focus timer</p>
+      <p class="note" id="tmstatus" aria-live="off">No timer running.</p>
+      <div class="seg four" role="group" aria-label="Start a timer"><button data-tmin="5">5 min</button><button data-tmin="15">15 min</button><button data-tmin="25">Pomodoro 25</button><button data-tmin="50">50 min</button></div>
+      <div class="row"><button id="tmpause" class="tool" disabled>Pause</button><button id="tmstop" class="tool" disabled>Stop timer</button></div>
+      <p class="label">Notes &amp; tasks · <span id="notecount"></span></p>
+      <ul id="notelist" class="notelist" aria-label="Your notes and tasks"></ul>
+      <div class="noteadd"><label for="noteinput" class="sr">New task or note</label><input id="noteinput" placeholder="Add a task or note…" autocomplete="off">
+        <label for="notekind" class="sr">Type</label><select id="notekind"><option value="task">Task</option><option value="note">Note</option></select><button id="noteadd" class="tool">Add</button></div>
+      <button id="noteclear" class="tool wide">Clear finished tasks</button>
     </details>
     <details class="sec"><summary>Voice &amp; Audio</summary>
       <p class="label">Voice engine</p>
