@@ -834,6 +834,152 @@
      "Signal pe signal… I feel you."
     ]
    }
+  },
+  {
+   "id": "us_slang",
+   "p": [
+    "\\b(no cap|lowkey|highkey|\\bbet\\b|that's fire|it's fire|that slaps|vibing|vibe check|sus|legit)\\b"
+   ],
+   "r": {
+    "default": [
+     "Okay, that's legit. Tell me more.",
+     "Lowkey love that energy.",
+     "No cap? Okay, I believe you."
+    ],
+    "us": [
+     "Bet. I'm in.",
+     "Okay that slaps, honestly.",
+     "Lowkey obsessed with this conversation."
+    ]
+   }
+  },
+  {
+   "id": "my_bad",
+   "p": [
+    "\\bmy bad\\b|\\bsorry\\b|\\bapologies\\b|\\bmaaf\\b"
+   ],
+   "r": {
+    "default": [
+     "No worries at all.",
+     "All good — we're cool."
+    ],
+    "us": [
+     "No worries, dude. We're good."
+    ],
+    "in": [
+     "Arre, koi baat nahi. All good."
+    ]
+   }
+  },
+  {
+   "id": "office_us",
+   "p": [
+    "circle back|touch base|ballpark|synergy|bandwidth|deliverable|quarterly|performance review|1:1|one on one"
+   ],
+   "topic": "work",
+   "r": {
+    "default": [
+     "Ah, corporate speak. Want help turning that into a plan?",
+     "Sounds like a packed calendar. What's the real priority?"
+    ],
+    "us": [
+     "Love a good 'let's circle back'. What actually needs to happen first?"
+    ]
+   }
+  },
+  {
+   "id": "weekend",
+   "p": [
+    "tgif|weekend|friday night|saturday|sunday plans|day off|long weekend"
+   ],
+   "topic": "weekend",
+   "r": {
+    "default": [
+     "Weekend energy! Big plans or full couch mode?",
+     "You've earned a slow morning. What's the plan?"
+    ],
+    "us": [
+     "TGIF! Brunch, game day, or doing absolutely nothing?"
+    ],
+    "in": [
+     "Weekend aa gaya! Plan kya hai — Netflix ya outing?"
+    ]
+   }
+  },
+  {
+   "id": "road_trip",
+   "p": [
+    "road trip|long drive|highway|interstate|route 66|manali|goa trip|ladakh|weekend getaway"
+   ],
+   "topic": "travel",
+   "r": {
+    "default": [
+     "Road trip! Snacks, playlist, and a window seat — who's driving?",
+     "A long drive with good music is therapy."
+    ],
+    "us": [
+     "Road trip! Gas station snacks and a killer playlist — let's go."
+    ],
+    "in": [
+     "Long drive with chai stops? Perfect plan, yaar."
+    ]
+   }
+  },
+  {
+   "id": "holidays_us",
+   "p": [
+    "thanksgiving|fourth of july|4th of july|memorial day|labor day|super bowl|black friday|halloween costume"
+   ],
+   "topic": "holidays",
+   "r": {
+    "default": [
+     "Holiday mode! What's your favourite part — the food, the people, or the day off?"
+    ],
+    "us": [
+     "Ooh, holiday vibes. Team pie or team football?"
+    ]
+   }
+  },
+  {
+   "id": "encourage",
+   "p": [
+    "i can't do this|i cant do this|i'm not good enough|im not good enough|i give up|i failed|nervous|scared about"
+   ],
+   "topic": "confidence",
+   "r": {
+    "default": [
+     "Hey — you've handled hard things before. One step at a time; you've got this.",
+     "Nervous just means it matters. I believe in you."
+    ],
+    "us": [
+     "You've totally got this. Seriously — I'm in your corner."
+    ],
+    "in": [
+     "Arre, tension mat lo. Tum kar loge — pakka.",
+     "Thoda break lo, phir dobara try — you've got this."
+    ],
+    "empathy": [
+     "That sounds really heavy. It's okay to feel unsure — you're doing better than you think."
+    ],
+    "sympathy": [
+     "Be gentle with yourself. You don't have to have it all figured out today."
+    ]
+   }
+  },
+  {
+   "id": "tech_help",
+   "p": [
+    "laptop (is )?(slow|hanging|not working)|phone (is )?(slow|hanging)|wifi (not working|down|slow)|internet (is )?(down|slow)|battery drain"
+   ],
+   "topic": "tech",
+   "r": {
+    "default": [
+     "Classic fixes first: restart it, check for updates, and close the heavy apps. For Wi-Fi, reboot the router and move closer. Still stuck? Tell me the exact symptoms."
+    ],
+    "in": [
+     "Pehle restart karo, updates check karo, aur heavy apps band karo. WiFi ke liye router reboot. Phir bhi issue? Symptoms batao."
+    ]
+   }
   }
  ],
  "fallback": {
@@ -995,5 +1141,27 @@
  "decline_moves": [
   "That's not a move I do — but I've got Hip Rhythm, a dance, a twirl or a backflip. Pick one!",
   "Not my style, sorry! Want a dance or a twirl instead?"
- ]
+ ],
+ "american": {
+  "y'all": "you all",
+  "gonna": "going to",
+  "wanna": "want to",
+  "dude": "friend",
+  "bet": "okay / deal",
+  "lowkey": "kind of / secretly",
+  "highkey": "very / openly",
+  "no cap": "no lie",
+  "for real": "seriously",
+  "my bad": "sorry",
+  "circle back": "return to later",
+  "touch base": "check in",
+  "ballpark": "rough estimate",
+  "awesome": "great",
+  "legit": "genuinely",
+  "sus": "suspicious",
+  "vibe": "mood",
+  "tgif": "thank goodness it's Friday",
+  "grind": "work hard",
+  "clutch": "came through at the key moment"
+ }
 }

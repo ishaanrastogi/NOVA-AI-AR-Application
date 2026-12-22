@@ -252,3 +252,4 @@ body.menu #presence{display:none}
 @media (max-width:420px){.pchip{font-size:13px;padding:0 10px 0 8px}.pico{display:none}}
 .msg .msglink{display:inline-block;margin-top:8px;color:#7fe7ff;font-weight:700;text-decoration:underline;word-break:break-word}
 .msg .msglink:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#drawer select{width:100%;box-sizing:border-box;min-height:44px;border-radius:10px;border:1px solid #ffffff2a;background:#0b0620;color:#fff;padding:0 10px;font:14px Outfit,sans-serif}

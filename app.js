@@ -14,9 +14,10 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=21';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=21';
-import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=21';
+import {NovaBrain} from './src/ai/novaBrain.js?v=22';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=22';
+import {NovaVoice} from './src/audio/novaVoice.js?v=22';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=22';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -139,7 +140,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=21').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=22').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -764,7 +765,8 @@ function animate(t, dt) {
   const ex = EXPRS[EXPRESSION.preset === 'auto' ? POSE_EXPR[poseName] : EXPRESSION.preset] || EXPRS.idle, F = ex;
   face.blinkT -= dt; if (EXPRESSION.blink && face.blinkT < 0 && face.blinkPh < 0) { face.blinkPh = 0; const dbl = !face.dbl && Math.random() < 0.18; face.dbl = dbl; face.blinkT = dbl ? 0.32 : 2.5 + Math.random() * 3; }
   if (face.blinkPh >= 0) { face.blinkPh += dt / 0.17; face.blink = Math.sin(Math.min(1, face.blinkPh) * Math.PI); if (face.blinkPh >= 1) { face.blinkPh = -1; face.blink = 0; } }
-  if (F.talk || SPEECH.on) { face.talkT -= dt; if (face.talkT < 0) { face.talkTarget = Math.random() < 0.25 ? 0 : 0.12 + Math.random() * 0.42; face.talkT = 0.07 + Math.random() * 0.12; } } else face.talkTarget = 0;
+  if (VOICE.speaking) { const lv = VOICE.levels(); face.talkTarget = Math.min(0.5, lv.level * 0.55); face.vowel = lv.mid; }   // audio-reactive lip-sync
+  else if (F.talk || SPEECH.on) { face.talkT -= dt; if (face.talkT < 0) { face.talkTarget = Math.random() < 0.25 ? 0 : 0.12 + Math.random() * 0.42; face.talkT = 0.07 + Math.random() * 0.12; } face.vowel = 0; } else { face.talkTarget = 0; face.vowel = 0; }
   face.talk += (face.talkTarget - face.talk) * Math.min(1, dt * 16);
   face.w = face.w || {};
   const kr = Math.min(1, dt * 5);
@@ -780,7 +782,7 @@ function animate(t, dt) {
   const W_ = face.w, breath = Math.sin(face.bph) * 0.5 + 0.5;
   setFace('smile', W_.smile); setFace('squint', W_.squint); setMorph('browDown', W_.browDown); setMorph('mouthWide', W_.mouthWide); setMorph('eyesWide', W_.eyesWide);
   setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.015 * EXPRESSION.breathing));
-  setFace('kiss', W_.kiss + ((F.talk || SPEECH.on) ? Math.max(0, Math.sin(t * 5.3)) * face.talk * 0.6 : 0)); setFace('browUp', W_.browUp + face.talk * 0.15);
+  setFace('kiss', W_.kiss + (VOICE.speaking ? (face.vowel || 0) * 0.35 * face.talk * 2 : (F.talk || SPEECH.on) ? Math.max(0, Math.sin(t * 5.3)) * face.talk * 0.6 : 0)); setFace('browUp', W_.browUp + face.talk * 0.15);
   setMorph('upperLipUp', Math.min(0.42, W_.upperLipUp + face.talk * (0.4 - W_.smile * 0.25))); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3);
   if (W_.smirk) setMorph('mouthSmileLeft', clamp(W_.smile + W_.smirk, 0, 1));
   // layered asymmetric channels
@@ -1125,14 +1127,17 @@ if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged 
 let bubbleT = null;
 function bubble(text) { const b = $('bubble'); if (CHAT.open) { b.classList.remove('show'); return; }   // the chat panel already shows (and announces) her words
   b.textContent = text; b.classList.add('show'); clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('show'), 4200); }
+/* her voice: tiered neural TTS (ElevenLabs → OpenAI → best natural device voice) with real lip-sync levels */
+const VOICE = new NovaVoice({
+  onStart: () => { SPEECH.on = true; },
+  onEnd: () => { SPEECH.on = false; },
+  onError: (eng, msg) => { console.warn('voice', eng, msg); if (!SPEECH.warned) { SPEECH.warned = true; bubble(/401|invalid|unauthor|quota/i.test(msg) ? `My ${eng === 'eleven' ? 'ElevenLabs' : 'OpenAI'} voice key didn’t work — using my device voice for now.` : 'My premium voice is unreachable — using my device voice for now.'); } }});
 function say(text) {
   bubble(text); SPEECH.last = performance.now(); SPEECH.text = text;
-  if (SPEECH.muted || !('speechSynthesis' in window)) { SPEECH.on = true; setTimeout(() => { SPEECH.on = false; }, Math.min(3500, 60 * text.length)); return; }
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text), M_ = MOODS[MOOD.name];
-  if (SPEECH.voice) u.voice = SPEECH.voice; u.pitch = M_.pitch; u.rate = M_.rate; u.volume = 1;
-  u.onstart = () => { SPEECH.on = true; }; u.onend = u.onerror = () => { SPEECH.on = false; };
-  speechSynthesis.speak(u);
+  if (SPEECH.muted || CHAT.mode === 'chat') { VOICE.stop(); SPEECH.on = true; clearTimeout(SPEECH.muteT); SPEECH.muteT = setTimeout(() => { SPEECH.on = false; }, Math.min(3500, 60 * text.length)); return; }
+  VOICE.speak(text, {mood: MOOD.name, style: BRAIN ? BRAIN.mem.style : 'default'});
 }
+function hush() { if (VOICE.speaking) VOICE.stop(); }   // interrupt her mid-sentence, like a real call
 function toggleVoice() {
   SPEECH.muted = !SPEECH.muted; const b = $('voice'); b.classList.toggle('on', !SPEECH.muted); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on';
   if ($('voice')) { $('voice').classList.toggle('on', !SPEECH.muted); $('voice').textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; }
@@ -1387,7 +1392,7 @@ function startListening() {
   r.onresult = e => { const t = e.results[e.results.length - 1][0].transcript.toLowerCase().trim(); command(t); };
   r.onend = () => { if (OBS.listening) try { r.start(); } catch (e) {} };
   r.onerror = e => { if (e.error === 'not-allowed') { OBS.listening = false; bubble('Allow microphone access so I can hear you.'); } };
-  r.onspeechstart = () => { PRES.hearing = performance.now(); }; r.onspeechend = () => { PRES.hearing = 0; };
+  r.onspeechstart = () => { PRES.hearing = performance.now(); hush(); }; r.onspeechend = () => { PRES.hearing = 0; };
   OBS.rec = r; OBS.listening = true; try { r.start(); } catch (e) {}
   $('listen').classList.add('on'); $('listen').textContent = 'Mic: on';
 }
@@ -1567,7 +1572,7 @@ function chatMic(on) {
     r.onresult = e => { const res = e.results[e.results.length - 1]; if (!res.isFinal || SPEECH.on || performance.now() - SPEECH.last < 700 && SPEECH.on) return; sendChat(res[0].transcript, 'voice'); };
     r.onend = () => { if (CHAT.listening) try { r.start(); } catch (e) {} };
     r.onerror = e => { if (e.error === 'not-allowed') { CHAT.listening = false; bubble('Allow microphone access so I can hear you.'); chatMic(false); } };
-    r.onspeechstart = () => { PRES.hearing = performance.now(); }; r.onspeechend = () => { PRES.hearing = 0; };
+    r.onspeechstart = () => { PRES.hearing = performance.now(); hush(); }; r.onspeechend = () => { PRES.hearing = 0; };
     CHAT.rec = r; CHAT.listening = true; try { r.start(); } catch (e) {}
     if (SPEECH.muted) toggleVoice();
   } else { CHAT.listening = false; if (CHAT.rec) try { CHAT.rec.stop(); } catch (e) {} CHAT.rec = null; }
@@ -1581,7 +1586,7 @@ function setChatMode(m) {
   CHAT.mode = m; try { localStorage.setItem('nova.imode', m); } catch (e) {}
   document.body.classList.toggle('chat-voice', m === 'voice'); document.body.classList.toggle('chat-textonly', m === 'chat');
   document.querySelectorAll('[data-imode]').forEach(b => { const on = b.dataset.imode === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  if (m === 'chat') { if (!SPEECH.muted) toggleVoice(); chatMic(false); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  if (m === 'chat') { if (!SPEECH.muted) toggleVoice(); chatMic(false); VOICE.stop(); }
   else if (SPEECH.muted) toggleVoice();
   if (!CHAT.open) return;
   if (m === 'voice') { chatMic(true); const vm = $('voicemic'); if (vm) vm.focus(); } else { if (m === 'chat') chatMic(false); const ci = $('chatinput'); if (ci) ci.focus(); }
@@ -1646,7 +1651,7 @@ function setMood(name, speak, source = 'user') {
   if (name === 'auto') { MOODCTL.auto = true; if (MOODENG) { MOODENG.setAuto(true); MOODENG.force(MOOD.name); } }
   else {
     if (!MOODS[name]) return;
-    if (source === 'user') { MOODCTL.auto = false; if (MOODENG) { MOODENG.setAuto(false); MOODENG.force(name); } }
+    if (source === 'user') { MOODCTL.auto = false; hush(); if (MOODENG) { MOODENG.setAuto(false); MOODENG.force(name); } }
     MOOD.name = name; EXPRESSION.preset = MOODS[name].expr; document.body.dataset.mood = name;
     if (name === 'lingerie' && OUTFIT.name !== 'lingerie') setOutfit('lingerie', false);
   }
@@ -1720,6 +1725,7 @@ function startFrom(kind) {
 }
 if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(ok => { if (ok) $('startxr').hidden = false; }).catch(() => {});
 $('overlay').addEventListener('click', e => {
+  VOICE.unlock();
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mood) setMood(b.dataset.mood, !document.body.classList.contains('menu'));
   if (b.dataset.outfit) setOutfit(b.dataset.outfit, !document.body.classList.contains('menu'));
@@ -1739,9 +1745,21 @@ $('overlay').addEventListener('click', e => {
 function drawer(on) {
   const d = $('drawer'); if (on === undefined) on = d.hidden; d.hidden = !on; document.body.classList.toggle('drawer-open', on);
   $('drawerbtn').setAttribute('aria-expanded', on); $('drawerbtn').classList.toggle('on', on);
-  if (on) { updateMemSum(); const l = $('llmendpoint'); if (l && BRAIN) { l.value = BRAIN.llm.endpoint; $('llmmodel').value = BRAIN.llm.model; $('llmkey').value = BRAIN.llm.key ? '••••••••' + BRAIN.llm.key.slice(-4) : ''; } $('autosee').checked = CHAT.autoSee; d.querySelector('summary').focus(); }
+  if (on) { updateMemSum(); try { voiceUI(); } catch (e) {} const l = $('llmendpoint'); if (l && BRAIN) { l.value = BRAIN.llm.endpoint; $('llmmodel').value = BRAIN.llm.model; $('llmkey').value = BRAIN.llm.key ? '••••••••' + BRAIN.llm.key.slice(-4) : ''; } $('autosee').checked = CHAT.autoSee; d.querySelector('summary').focus(); }
   else $('drawerbtn').focus();
   resize();
+}
+function voiceUI() {
+  const c = VOICE.cfg, eng = VOICE.engine();
+  document.querySelectorAll('[data-veng]').forEach(b => { const on = b.dataset.veng === c.engine; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-vacc]').forEach(b => { const on = b.dataset.vacc === c.accent; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const mask = k => k ? '••••••••' + k.slice(-4) : '';
+  $('elkey').value = mask(c.elevenKey); $('oakey').value = mask(c.openaiKey); $('elus').value = c.elevenVoiceUS; $('elin').value = c.elevenVoiceIN; $('oavoice').value = c.openaiVoice;
+  const sel = $('vdevice'); const keep = c.browserVoice; sel.innerHTML = '<option value="">Pick the most natural automatically</option>';
+  for (const v of VOICE.listBrowserVoices()) { const o = document.createElement('option'); o.value = v.name; o.textContent = (v.natural ? '★ ' : '') + v.name + ' (' + v.lang + ')'; sel.appendChild(o); }
+  sel.value = keep || '';
+  const pv = VOICE.pickBrowserVoice(VOICE.accentFor(BRAIN ? BRAIN.mem.style : 'default'));
+  $('vnow').textContent = 'Speaking with: ' + (eng === 'eleven' ? 'ElevenLabs streaming' : eng === 'openai' ? 'OpenAI speech (' + c.openaiVoice + ')' : 'device voice' + (pv ? ' — ' + pv.name : ''));
 }
 function updateMemSum() { const e = $('memsum'); if (e) e.textContent = BRAIN ? (BRAIN.summary() || 'Nothing remembered yet.') : 'Memory unavailable.'; }
 function setPhys(k, v) {
@@ -1772,6 +1790,16 @@ $('overlay').addEventListener('click', e => {
   if (b.id === 'resetall') resetAll();
   if (b.id === 'pipflip') flipCamera();
   if (b.id === 'pipmin' || b.id === 'pipmin2') pipMin(!PIP.min);
+  if (b.dataset.veng) { VOICE.save({engine: b.dataset.veng}); voiceUI(); }
+  if (b.dataset.vacc) { VOICE.save({accent: b.dataset.vacc}); voiceUI(); }
+  if (b.id === 'vsave' || b.id === 'vtest') {
+    const o = {elevenVoiceUS: $('elus').value.trim(), elevenVoiceIN: $('elin').value.trim(), openaiVoice: $('oavoice').value, browserVoice: $('vdevice').value};
+    const ek = $('elkey').value.trim(), ok = $('oakey').value.trim(); if (ek && !ek.startsWith('••')) o.elevenKey = ek; if (ok && !ok.startsWith('••')) o.openaiKey = ok;
+    VOICE.save(o); voiceUI(); SPEECH.warned = false;
+    if (b.id === 'vtest') { if (SPEECH.muted) toggleVoice(); if (CHAT.mode === 'chat') setChatMode('both'); VOICE.speak(VOICE.accentFor(BRAIN ? BRAIN.mem.style : 'default') === 'in' ? 'Hi! This is how I sound now. Chai pe chalein? Tell me what you think.' : 'Hey… this is how I sound now. Pretty natural, right? Tell me what you think.', {mood: MOOD.name, style: BRAIN ? BRAIN.mem.style : 'default'}); }
+    else bubble('Voice settings saved.');
+  }
+  if (b.id === 'vclear') { VOICE.clearKeys(); voiceUI(); bubble('Voice keys removed. Using my device voice.'); }
   if (b.id === 'memclear') { if (BRAIN) BRAIN.clearMemory(); updateMemSum(); bubble('Memory cleared.'); }
   if (b.id === 'llmsave' && BRAIN) {
     const k = $('llmkey').value.trim(), o = {endpoint: $('llmendpoint').value.trim() || 'https://api.groq.com/openai/v1/chat/completions', model: $('llmmodel').value.trim() || 'openai/gpt-oss-20b'};
@@ -1797,7 +1825,7 @@ renderer.domElement.addEventListener('pointerdown', () => { $('hint').style.opac
 const toNDC = e => { const r = cv.getBoundingClientRect(); return new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); };
 addEventListener('pointermove', e => { if (e.target === cv && !TURN.drag) { GAZE.ndc.copy(toNDC(e)); GAZE.t = performance.now() / 1000; } });
 let downAt = null;
-cv.addEventListener('pointerdown', e => { downAt = {x: e.clientX, y: e.clientY, t: performance.now()}; });
+cv.addEventListener('pointerdown', e => { downAt = {x: e.clientX, y: e.clientY, t: performance.now()}; hush(); VOICE.unlock(); });
 cv.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6 || performance.now() - downAt.t > 450) return;
   const ndc = toNDC(e); _ray.setFromCamera(ndc, camera);

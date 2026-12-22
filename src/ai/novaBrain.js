@@ -10,6 +10,7 @@ export class NovaBrain {
     this.k = knowledge;
     this.intents = knowledge.intents.map(it => ({...it, re: it.p.map(s => new RegExp(s, 'i'))}));
     this.hing = new Set(Object.keys(knowledge.hinglish));
+    this.amer = Object.keys(knowledge.american || {});
     this.mem = this._load();
     this.llm = this._loadLLM();
   }
@@ -38,7 +39,8 @@ export class NovaBrain {
     const lm = m.moods.slice(-3).map(x => x.m); if (lm.length) parts.push(`Their recent detected mood: ${lm.join(' → ')}.`);
     if (m.seen.length) parts.push(`Things NOVA saw on their camera: ${m.seen.slice(0, 5).join(', ')}.`);
     if (m.waves) parts.push(`They have waved at NOVA ${m.waves} time(s).`);
-    if (m.style === 'in') parts.push('They often mix Hinglish into English; a light, natural touch of Hinglish is welcome.');
+    if (m.style === 'in') parts.push('They are writing in Indian English / Hinglish right now; mirror it lightly and naturally (yaar, scene, chill), never forced or stereotyped.');
+    else if (m.style === 'us') parts.push('They are writing in casual American English right now; match it with natural American phrasing and humour.');
     return parts.join(' ');
   }
 
@@ -46,8 +48,11 @@ export class NovaBrain {
   _style(text) {
     const words = text.toLowerCase().match(/[a-z']+/g) || [];
     const hits = words.filter(w => this.hing.has(w) && !['bro', 'chill', 'scene', 'tension'].includes(w)).length;
-    if (hits >= 1) this.mem.style = 'in'; else if (words.length > 6 && this.mem.style === 'in' && Math.random() < 0.15) this.mem.style = 'default';
-    return hits >= 1 ? 'in' : this.mem.style;
+    const low = text.toLowerCase(), us = this.amer.filter(w => new RegExp('\\b' + w.replace(/'/g, "'") + '\\b').test(low)).length;
+    if (hits >= 1 && hits >= us) this.mem.style = 'in';
+    else if (us >= 1) this.mem.style = 'us';
+    else if (words.length > 6 && this.mem.style !== 'default' && Math.random() < 0.12) this.mem.style = 'default';   // drift back to neutral English
+    return this.mem.style;
   }
   _greet() { const h = new Date().getHours(); return h < 5 ? 'Hey night owl' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
   _festival(text) {
@@ -62,6 +67,7 @@ export class NovaBrain {
   _choose(r, mood, style, fallbackKey = 'default') {
     if (r[mood] && (mood === 'empathy' || mood === 'sympathy' || Math.random() < 0.7)) return pick(r[mood]);
     if (style === 'in' && r.in && Math.random() < 0.7) return pick(r.in);
+    if (style === 'us' && r.us && Math.random() < 0.7) return pick(r.us);
     return pick(r[fallbackKey] || r.default);
   }
   _cities(low) {

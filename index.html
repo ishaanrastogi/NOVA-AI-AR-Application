@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=21">
+<link rel="stylesheet" href="./styles.css?v=22">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -101,6 +101,24 @@
       <p class="label">Memory</p>
       <p class="note" id="memsum">Nothing remembered yet.</p>
       <button id="memclear" class="tool wide">Clear memory</button>
+    </details>
+    <details class="sec"><summary>Voice &amp; Audio</summary>
+      <p class="label">Voice engine</p>
+      <div class="seg" role="group" aria-label="Voice engine"><button data-veng="auto" class="on" aria-pressed="true">Auto (best available)</button><button data-veng="eleven" aria-pressed="false">ElevenLabs</button><button data-veng="openai" aria-pressed="false">OpenAI</button><button data-veng="browser" aria-pressed="false">Device voice</button></div>
+      <p class="note" id="vnow">Speaking with: device voice</p>
+      <p class="label">Accent</p>
+      <div class="seg" role="group" aria-label="Accent"><button data-vacc="auto" class="on" aria-pressed="true">Auto-match you</button><button data-vacc="us" aria-pressed="false">American (warm)</button><button data-vacc="in" aria-pressed="false">Indian English (natural)</button><button data-vacc="uk" aria-pressed="false">British (natural)</button></div>
+      <label for="vdevice">Device voice (no key needed)</label><select id="vdevice"><option value="">Pick the most natural automatically</option></select>
+      <p class="label">ElevenLabs (most human)</p>
+      <label for="elkey">ElevenLabs API key</label><input id="elkey" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…">
+      <label for="elus">Voice ID for American English</label><input id="elus" autocomplete="off" spellcheck="false" placeholder="from your ElevenLabs Voice Library">
+      <label for="elin">Voice ID for Indian English</label><input id="elin" autocomplete="off" spellcheck="false" placeholder="optional — an Indian-accent voice">
+      <p class="label">OpenAI speech</p>
+      <label for="oakey">OpenAI API key</label><input id="oakey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+      <label for="oavoice">OpenAI voice</label><select id="oavoice"><option value="nova">Nova</option><option value="shimmer">Shimmer</option><option value="coral">Coral</option><option value="sage">Sage</option><option value="alloy">Alloy</option></select>
+      <p class="note">Keys stay in this browser on this device and are sent only to that company.</p>
+      <div class="row"><button id="vsave" class="tool">Save voice settings</button><button id="vtest" class="tool">Test voice</button></div>
+      <button id="vclear" class="tool wide">Remove voice keys</button>
     </details>
     <details class="sec"><summary>Mood Control</summary>
       <div class="seg seg-moods" role="group" aria-label="Mood">
@@ -193,6 +211,6 @@
   </aside>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=21"></script>
+<script type="module" src="./app.js?v=22"></script>
 </body>
 </html>
