@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=17">
+<link rel="stylesheet" href="./styles.css?v=18">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -40,61 +40,6 @@
         <button data-start="chat" class="primary chatstart">Chat with NOVA (text &amp; voice)</button>
         <button data-start="studio" class="ghost">Studio mode</button>
       </div>
-      <p class="label">Mood</p>
-      <div class="seg seg-moods" role="group" aria-label="Mood">
-        <button data-mood="flirty" class="on">Flirty</button>
-        <button data-mood="sad">Sad</button>
-        <button data-mood="happy">Happy</button>
-        <button data-mood="seduced">Seduced</button>
-      </div>
-      <p class="label">Outfit</p>
-      <div class="otabs" role="group" aria-label="Outfit collection">
-        <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
-        <button data-otab="summer" aria-pressed="false">Summer</button>
-        <button data-otab="party" aria-pressed="false">Party</button>
-        <button data-otab="lingerie" aria-pressed="false">Lingerie</button>
-      </div>
-      <div class="seg seg-outfits ogroup" data-group="signature" role="group" aria-label="Signature outfits">
-        <button data-outfit="latex" class="on">Latex set</button>
-        <button data-outfit="qipao">Qipao</button>
-        <button data-outfit="gown">Backless gown</button>
-      </div>
-      <div class="seg seg-outfits ogroup" data-group="summer" role="group" aria-label="Summer outfits" hidden>
-        <button data-outfit="bikini">Summer bikini</button>
-        <button data-outfit="denim">Denim &amp; tank</button>
-      </div>
-      <div class="seg seg-outfits ogroup" data-group="party" role="group" aria-label="Party outfits" hidden>
-        <button data-outfit="bodycon">Ruched bodycon</button>
-        <button data-outfit="satin">Satin cowl slip</button>
-        <button data-outfit="cutout">One-shoulder cutout</button>
-        <button data-outfit="lace">Lace &amp; sheer</button>
-        <button data-outfit="sequin">Sequin &amp; feathers</button>
-      </div>
-      <div class="seg seg-outfits ogroup" data-group="lingerie" role="group" aria-label="Lingerie outfits" hidden>
-        <button data-outfit="lingerie">Lace &amp; strappy set</button>
-      </div>
-      <div class="seg tints" role="group" aria-label="Bodycon colour" hidden>
-        <button data-tint="obsidian" class="on">Obsidian</button>
-        <button data-tint="emerald">Emerald</button>
-        <button data-tint="ruby">Ruby</button>
-        <button data-tint="charcoal">Metallic charcoal</button>
-      </div>
-      <div class="look-sub" aria-hidden="true">Hair colour</div>
-      <div class="seg hairs" role="group" aria-label="Hair colour">
-        <button data-hair="jet" aria-label="Jet black" title="Jet black" class="on" aria-pressed="true"><span class="sw" style="background:#0d0b10"></span><span class="lbl">Jet black</span></button>
-        <button data-hair="midnight" aria-label="Midnight blue-black" title="Midnight blue-black" aria-pressed="false"><span class="sw" style="background:#101a33"></span><span class="lbl">Midnight blue-black</span></button>
-        <button data-hair="wine" aria-label="Crimson wine" title="Crimson wine" aria-pressed="false"><span class="sw" style="background:#5c0f1f"></span><span class="lbl">Crimson wine</span></button>
-        <button data-hair="platinum" aria-label="Platinum ash" title="Platinum ash" aria-pressed="false"><span class="sw" style="background:#c9c6c2"></span><span class="lbl">Platinum ash</span></button>
-        <button data-hair="violet" aria-label="Electric violet" title="Electric violet" aria-pressed="false"><span class="sw" style="background:#4b1d8f"></span><span class="lbl">Electric violet</span></button>
-        <button data-hair="chestnut" aria-label="Chestnut brown" title="Chestnut brown" aria-pressed="false"><span class="sw" style="background:#3b2216"></span><span class="lbl">Chestnut brown</span></button>
-        <label class="custom"><span class="lbl">Custom</span><input class="haircustom" type="color" value="#0d0b10" aria-label="Custom hair colour"></label>
-      </div>
-      <div class="look-sub" aria-hidden="true">Flirty lighting</div>
-      <div class="seg lightctl" role="group" aria-label="Flirty mood lighting">
-        <button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button>
-        <button data-light="lock" aria-pressed="false">Lock colour</button>
-        <label class="speed"><span class="lbl">Speed</span><input class="lightspeed" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Lighting cycle speed"></label>
-      </div>
       <div class="menu-tools">
         <button id="menuvoice" class="tool">Voice: off</button>
         <button id="installbtn" class="tool install" hidden>Install app</button>
@@ -110,21 +55,8 @@
   <section id="chat" aria-label="Chat with NOVA" hidden>
     <div class="chat-head">
       <strong>Chat with NOVA</strong>
-      <div class="seg chat-mode" role="group" aria-label="Chat mode">
-        <button data-cmode="text" class="on">Text + voice</button>
-        <button data-cmode="voice">Voice only</button>
-      </div>
-      <button id="chatset" class="tool" aria-expanded="false" aria-controls="chatset-panel">Settings</button>
+      <div class="seg chat-mode" role="group" aria-label="Interaction mode"><button data-imode="chat">Chat</button><button data-imode="both" class="on">Voice + Chat</button><button data-imode="voice">Voice only</button></div>
       <button id="chatclose" class="tool" aria-label="Close chat">Close</button>
-    </div>
-    <div id="chatset-panel" hidden>
-      <label for="groqkey">Groq API key</label>
-      <input id="groqkey" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…">
-      <label for="groqmodel">Model</label>
-      <select id="groqmodel"><option value="openai/gpt-oss-20b">GPT-OSS 20B — fastest</option><option value="openai/gpt-oss-120b">GPT-OSS 120B — smarter</option></select>
-      <label class="chk"><input type="checkbox" id="autosee" checked> Let NOVA comment on what her camera sees</label>
-      <p class="note">Your key stays in this browser on this device and is sent only to Groq. Get a free key at console.groq.com/keys.</p>
-      <div class="row"><button id="groqsave" class="tool">Save</button><button id="groqclear" class="tool">Remove key</button></div>
     </div>
     <div id="chatlog" role="log" aria-live="polite" aria-label="Conversation"></div>
     <form id="chatform" autocomplete="off">
@@ -138,29 +70,47 @@
       <p id="voicestatus" aria-live="polite">Tap the button and talk to NOVA.</p>
     </div>
   </section>
-  <nav id="poses">
-    <div class="row moods" role="group" aria-label="Mood">
-      <button data-mood="flirty" class="on">Flirty</button>
-      <button data-mood="sad">Sad</button>
-      <button data-mood="happy">Happy</button>
-      <button data-mood="seduced">Seduced</button>
-    </div>
-    <div class="row">
-      <button class="tool" id="menubtn">Menu</button>
-      <button class="tool" id="chatbtn" aria-controls="chat">Chat</button>
-      <button class="tool" id="outfitbtn">Outfit</button>
-      <button class="tool" id="arcam">AR camera</button>
-      <button class="tool" id="observe">Observer</button>
-      <button class="tool obs-only" id="flip">Flip camera</button>
-      <button class="tool obs-only" id="listen">Mic: off</button>
-      <span id="xrslot"></span>
-      <button class="tool" id="voice">Voice: off</button>
-      <button class="tool" data-pose="bye">Wave</button>
-      <button class="tool" data-pose="twirl">Twirl</button>
-      <button class="tool" id="tune">Physics</button>
-      <button class="tool" id="reset">Reset</button>
-    </div>
-    <div class="outfits" id="outfits">
+  <nav id="poses" aria-label="NOVA controls">
+    <button id="drawerbtn" class="tool fab" aria-expanded="false" aria-controls="drawer" title="Menu (M)">Menu</button>
+    <span class="moodnow fabmood" aria-live="polite">Auto · Flirty</span>
+  </nav>
+  <div id="pip" hidden tabindex="0" aria-label="Your camera preview. Drag, or use arrow keys to move it to a corner.">
+    <div class="pipvid"></div>
+    <div class="pipctl"><button id="pipflip" class="pipbtn" aria-label="Flip camera">Flip</button><button id="pipmin" class="pipbtn" aria-pressed="false" aria-label="Hide your camera preview">Hide</button></div>
+  </div>
+  <aside id="drawer" aria-label="Master menu" hidden>
+    <div class="drawer-head"><strong>NOVA</strong><span class="moodnow" aria-live="polite">Auto · Flirty</span><button id="drawerclose" class="tool" aria-label="Close menu">Close</button></div>
+    <details class="sec" open><summary>Interaction &amp; Brain</summary>
+      <p class="label">Mood control</p>
+      <div class="seg two" role="group" aria-label="Mood control"><button data-mctl="auto" class="on" aria-pressed="true">Auto (reads your mood)</button><button data-mctl="manual" aria-pressed="false">Manual override</button></div>
+      <p class="label">Interaction mode</p>
+      <div class="seg three" role="group" aria-label="Interaction mode"><button data-imode="chat" aria-pressed="false">Chat</button><button data-imode="both" class="on" aria-pressed="true">Voice + Chat</button><button data-imode="voice" aria-pressed="false">Voice only</button></div>
+      <button id="chatbtn" class="tool wide" aria-controls="chat">Open conversation</button>
+      <p class="label">Brain</p>
+      <p class="note">NOVA works offline with her built-in brain. To upgrade her, add any OpenAI-compatible endpoint (for example Groq) and your own key. The key stays in this browser and is sent only to that endpoint.</p>
+      <label for="llmendpoint">Endpoint</label><input id="llmendpoint" spellcheck="false" autocomplete="off" placeholder="https://api.groq.com/openai/v1/chat/completions">
+      <label for="llmkey">API key (optional for a local endpoint)</label><input id="llmkey" type="password" spellcheck="false" autocomplete="off" placeholder="gsk_…">
+      <label for="llmmodel">Model</label><input id="llmmodel" spellcheck="false" autocomplete="off" list="llmmodels" placeholder="openai/gpt-oss-20b"><datalist id="llmmodels"><option value="openai/gpt-oss-20b"><option value="openai/gpt-oss-120b"><option value="llama3.1"></datalist>
+      <label class="chk"><input type="checkbox" id="autosee" checked> Let NOVA comment on what her camera sees</label>
+      <div class="row"><button id="llmsave" class="tool">Save brain settings</button><button id="llmclear" class="tool">Remove key</button></div>
+      <p class="label">Memory</p>
+      <p class="note" id="memsum">Nothing remembered yet.</p>
+      <button id="memclear" class="tool wide">Clear memory</button>
+    </details>
+    <details class="sec"><summary>Mood Control</summary>
+      <div class="seg seg-moods" role="group" aria-label="Mood">
+        <button data-mood="auto" class="on" aria-pressed="true">Auto</button>
+        <button data-mood="flirty" aria-pressed="false">Flirty</button>
+        <button data-mood="happy" aria-pressed="false">Happy</button>
+        <button data-mood="sad" aria-pressed="false">Sad</button>
+        <button data-mood="empathy" aria-pressed="false">Empathy</button>
+        <button data-mood="sympathy" aria-pressed="false">Sympathy</button>
+        <button data-mood="seduced" aria-pressed="false">Seduced</button>
+        <button data-mood="lingerie" aria-pressed="false">Lingerie Mode</button>
+      </div>
+      <p class="note">Picking a mood locks it (manual override). Pick Auto to let NOVA follow your mood again.</p>
+    </details>
+    <details class="sec"><summary>Appearance &amp; Outfits</summary>
       <div class="otabs" role="group" aria-label="Outfit collection">
         <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
         <button data-otab="summer" aria-pressed="false">Summer</button>
@@ -202,16 +152,42 @@
         <button data-hair="chestnut" aria-label="Chestnut brown" title="Chestnut brown" aria-pressed="false"><span class="sw" style="background:#3b2216"></span><span class="lbl">Chestnut brown</span></button>
         <label class="custom"><span class="lbl">Custom</span><input class="haircustom" type="color" value="#0d0b10" aria-label="Custom hair colour"></label>
       </div>
-      <div class="look-sub" aria-hidden="true">Flirty lighting</div>
-      <div class="seg lightctl" role="group" aria-label="Flirty mood lighting">
-        <button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button>
-        <button data-light="lock" aria-pressed="false">Lock colour</button>
-        <label class="speed"><span class="lbl">Speed</span><input class="lightspeed" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Lighting cycle speed"></label>
+    </details>
+    <details class="sec"><summary>Movement &amp; Observer</summary>
+      <p class="label">Movement</p>
+      <div class="seg moves" role="group" aria-label="Movement mode">
+        <button data-move="twirl" aria-pressed="false">Twirl</button>
+        <button data-move="hiprhythm" aria-pressed="false">Hip Rhythm</button>
+        <button data-move="closesway" aria-pressed="false">Close Sway</button>
+        <button data-move="stresstest" aria-pressed="false">Motion Stress Test</button>
+        <button data-move="playful" aria-pressed="false">Playful</button>
+        <button data-move="idle" class="on" aria-pressed="true">Idle / Stop</button>
       </div>
-    </div>
-  </nav>
+      <p class="label">Camera &amp; Observer</p>
+      <div class="seg two">
+        <button class="tool" id="observe" title="Observer (O)">Observer mode</button>
+        <button class="tool" id="arcam">AR camera</button>
+        <button class="tool" id="flip">Flip camera</button>
+        <button class="tool" id="pipmin2">Hide / show preview</button>
+        <button class="tool" id="listen">Mic: off</button>
+        <button class="tool" id="voice">Voice: off</button>
+      </div>
+      <span id="xrslot"></span>
+    </details>
+    <details class="sec"><summary>Physics &amp; Calibration</summary>
+      <label class="slider"><span>Chest stiffness / bounce</span><input type="range" data-phys="chest" min="0" max="1" step="0.05" value="1"></label>
+      <label class="slider"><span>Thigh / hip bounce</span><input type="range" data-phys="hips" min="0" max="1" step="0.05" value="1"></label>
+      <label class="slider"><span>Hair flow</span><input type="range" data-phys="hair" min="0" max="1.5" step="0.05" value="1"></label>
+      <label class="slider"><span>Cloth flow</span><input type="range" data-phys="cloth" min="0" max="1.5" step="0.05" value="1"></label>
+      <label class="slider"><span>Lighting cycle speed</span><input type="range" class="lightspeed" min="0.2" max="3" step="0.1" value="1"></label>
+      <div class="seg two" role="group" aria-label="Flirty mood lighting"><button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button><button data-light="lock" aria-pressed="false">Lock colour</button></div>
+      <div class="row"><button class="tool" id="tune">Advanced tuning</button><button class="tool" id="menubtn">Start screen</button></div>
+      <button class="tool wide danger" id="resetall">Reset all</button>
+      <p class="note">Shortcuts: M menu · O Observer · hold Space to talk.</p>
+    </details>
+  </aside>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=17"></script>
+<script type="module" src="./app.js?v=18"></script>
 </body>
 </html>

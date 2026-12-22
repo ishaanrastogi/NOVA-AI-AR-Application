@@ -14,6 +14,8 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
+import {NovaBrain} from './src/ai/novaBrain.js?v=18';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=18';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -129,12 +131,16 @@ const PHYS = {
   acc: {stiff: 1, damp: 0.03, intensity: 1},
   body: {stiff: 1, damp: 0.5, intensity: 1},
   gravity: 1, sensitivity: 1,
+  chest: 1, hips: 1,          // Settings sliders: 0..1 scales the existing caps down, never above them
 };
 /* =================================================================== load */
 const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=18').then(r => r.json()).catch(() => null);
+const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
+const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
   [gltf, HAIRD, SKIRTD] = await Promise.all([
     (async () => {
@@ -556,6 +562,9 @@ const EXPRS = {
   happy:  {smile: 1.0, upperLipUp: 0.7, mouthWide: 0.3, squint: 0.55, eyeSqL: 0.3, eyeSqR: 0.3, jawOpen: 0.2, browUp: 0.35, browOuterL: 0.3, browOuterR: 0.3, eyeWide: 0.15, mood: 'happy'},
   sad:    {smile: 0.0, browUp: 0.95, frown: 0.75, lids: 0.22, lookDown: 1, pucker: 0.1, browOuterL: 0, mood: 'sad'},
   seduced:{smile: 0.25, smirk: 0.32, squint: 0.15, eyeSqL: 0.2, eyeSqR: 0.2, lids: 0.45, browOuterR: 0.25, jawOpen: 0.09, mood: 'seduced'},
+  empathy:{smile: 0.2, browUp: 0.35, squint: 0.12, eyeSqL: 0.1, eyeSqR: 0.1, lids: 0.06, mood: 'empathy'},
+  sympathy:{smile: 0.32, browUp: 0.3, squint: 0.18, eyeSqL: 0.15, eyeSqR: 0.15, lids: 0.1, frown: 0.05, mood: 'sympathy'},
+  lingerie:{smile: 0.35, smirk: 0.25, squint: 0.2, eyeSqL: 0.25, eyeSqR: 0.15, lids: 0.15, browOuterL: 0.3, mood: 'lingerie'},
 };
 const POSE_EXPR = {idle: 'idle', speak: 'speak', think: 'think', listen: 'best', bye: 'best', twirl: 'best'};
 const EXPRESSION = {preset: 'flirty', blink: true, saccades: true, breathing: 1};
@@ -565,8 +574,13 @@ const MOODS = {
   sad:     {expr: 'sad',     pose: {spine: [0.05, 0, 0], chest: [0.08, 0, 0], head: [0.2, -0.06, -0.04]},   key: '#cfd8ff', rimP: 0.8, rimC: 2.2, pitch: 0.9, rate: 0.86},
   happy:   {expr: 'happy',   pose: {spine: [-0.02, 0, 0], chest: [-0.04, 0, 0], head: [-0.06, 0, 0.04]},  key: '#fff4e6', rimP: 2.2, rimC: 1.8, pitch: 1.22, rate: 1.1},
   seduced: {expr: 'seduced', pose: {spine: [0, -0.04, -0.02], chest: [0.02, -0.05, -0.02], head: [0.05, -0.08, -0.12]}, key: '#ffd9c8', rimP: 3.0, rimC: 0.6, pitch: 0.96, rate: 0.9},
+  // attentive and supportive moods (Auto mode moves between these when it reads how the user feels)
+  empathy: {expr: 'empathy', pose: {spine: [0.06, 0, 0], chest: [0.05, 0, 0], head: [0.06, 0.02, 0.13]}, key: '#fff0e2', rimP: 1.2, rimC: 1.1, rims: ['#ffb38a', '#ffd9b0'], pitch: 1.04, rate: 0.95},
+  sympathy: {expr: 'sympathy', pose: {spine: [0.04, 0, 0], chest: [0.03, 0, 0], head: [0.05, 0, -0.08]}, key: '#ffeadb', rimP: 0.9, rimC: 1.5, rims: ['#ffb59c', '#8fb6ff'], pitch: 1.0, rate: 0.84},
+  lingerie: {expr: 'lingerie', pose: {spine: [-0.02, 0.02, 0], chest: [-0.03, 0.02, 0], head: [-0.03, 0.06, 0.06]}, key: '#f1dcec', rimP: 1.7, rimC: 1.1, rims: ['#d42bd8', '#6b2cff'], pitch: 1.02, rate: 0.95},
 };
 const MOOD = {name: 'flirty'};
+const MOODCTL = {auto: true};
 const FLIRT_PAL = ['#ff1a3c', '#ff3fb0', '#2f7bff', '#7a2cff'].map(c => C(c));
 const FLIRT_LIGHT = {cycle: true, speed: 1, phase: 0};
 function flirtPal(p) { p = ((p % 1) + 1) % 1; const f = p * 4, i = Math.floor(f), k = f - i, e = k * k * (3 - 2 * k); return FLIRT_PAL[i % 4].clone().lerp(FLIRT_PAL[(i + 1) % 4], e); }
@@ -574,6 +588,45 @@ try { const sv = JSON.parse(localStorage.getItem('nova.flirtLight') || 'null'); 
 let poseName = 'idle', pose = POSES.idle, twirlT = -1, prevPose = 'speak';
 // full-body actions NOVA can perform on request (chat / voice): procedural, physics chains react to them
 const ACT = {name: null, t: 0, dur: 0, base: null, queue: [], done: null};
+const MOVE = {name: null, t: 0, w: 0};       // looping movement modes; w fades in/out for smooth cross-fades
+const MOVE_LABEL = {twirl: 'Twirl', hiprhythm: 'Hip Rhythm', closesway: 'Close Sway', stresstest: 'Secondary Motion Stress Test', playful: 'Playful', idle: 'Idle / Stop'};
+const MOVE_WORDS = [['hiprhythm', ['hip rhythm', 'sway your hips', 'hip sway']], ['closesway', ['close sway', 'lean in', 'sway slowly']], ['stresstest', ['stress test', 'physics test', 'motion test']], ['playful', ['be playful', 'playful mode']], ['idle', ['stop moving', 'stand still', 'idle', 'stop dancing']]];
+function setMove(name) {
+  if (name === 'twirl') { setPose('twirl'); MOVE.name = null; }
+  else if (name === 'idle' || !name) { MOVE.name = null; setPose('idle'); }
+  else { MOVE.name = name; MOVE.t = 0; if (poseName !== 'idle') setPose('idle'); }
+  document.querySelectorAll('button[data-move]').forEach(b => { const on = b.dataset.move === (MOVE.name || (name === 'twirl' ? 'twirl' : 'idle')); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+/* per-frame offsets for the looping movements (hips, root, spine, chest, head) */
+function moveOffsets(t, dt) {
+  const target = MOVE.name ? 1 : 0; MOVE.w += (target - MOVE.w) * Math.min(1, dt * 2.5);
+  const o = {hy: 0, hr: 0, hx: 0, lift: 0, fwd: 0, sx: 0, sz: 0, cx: 0, cz: 0, hdz: 0, hdx: 0};
+  if (MOVE.w < 0.002) { MOVE.last = null; return o; }
+  if (MOVE.name) { MOVE.t += dt; MOVE.last = MOVE.name; }
+  const n = MOVE.name || MOVE.last, u = MOVE.t, w = MOVE.w;
+  if (n === 'hiprhythm') {           // figure-8 weight shift: yaw at the beat, roll at double frequency
+    const b = u * Math.PI * 2 * 0.75;
+    o.hy = Math.sin(b) * 0.13; o.hr = Math.sin(b * 2) * 0.06; o.hx = Math.sin(b) * 0.028; o.lift = Math.abs(Math.sin(b)) * 0.012;
+    o.sz = -Math.sin(b) * 0.05; o.cz = -Math.sin(b) * 0.04; o.hdz = Math.sin(b + 0.6) * 0.06;
+  } else if (n === 'closesway') {    // slow lean in and back, eyes stay on you (gaze tracking keeps running)
+    const b = u * Math.PI * 2 * 0.22;
+    o.fwd = Math.sin(b) * 0.045; o.sx = Math.sin(b) * 0.07; o.cx = Math.sin(b) * 0.04; o.hdx = -Math.sin(b) * 0.06; o.hy = Math.sin(b * 0.5) * 0.04; o.hdz = Math.sin(b * 0.5) * 0.05;
+  } else if (n === 'stresstest') {   // rig QA cycle: 3 hops, lateral sway, shoulder shifts — physics caps unchanged
+    const ph = u % 6;
+    if (ph < 1.8) { const k = (ph % 0.6) / 0.6; o.lift = Math.sin(Math.PI * k) * 0.06; }
+    else if (ph < 3.9) { const b = (ph - 1.8) * Math.PI * 2 * 0.9; o.hx = Math.sin(b) * 0.04; o.hr = Math.sin(b) * 0.05; o.sz = -Math.sin(b) * 0.04; }
+    else { const b = (ph - 3.9) * Math.PI * 2 * 1.2; o.cz = Math.sin(b) * 0.09; o.cx = Math.cos(b) * 0.03; o.hdz = -Math.sin(b) * 0.05; }
+  } else if (n === 'playful') {      // hip sway, shrug, hair touch, head tilt and a wink, then repeat
+    const ph = u % 8, b = u * Math.PI * 2 * 0.4;
+    o.hy = Math.sin(b) * 0.06; o.hx = Math.sin(b) * 0.015; o.hdz = Math.sin(b * 0.5) * 0.12;
+    if (ph > 1.5 && ph < 2.3) o.cx = -Math.sin((ph - 1.5) / 0.8 * Math.PI) * 0.06;            // shoulder shrug
+    if (ph > 3 && ph < 5.4 && poseName === 'idle') setPose('think');                           // hand drifts up toward her hair
+    if (ph >= 5.4 && poseName === 'think') setPose('idle');
+    if (ph > 6.2 && ph < 6.5) { face.wink = 1; W_s(0.6); }                                     // wink + smirk
+  }
+  for (const k in o) o[k] *= w;
+  return o;
+}
 const ACT_DUR = {backflip: 1.5, frontflip: 1.5, jump: 1.1, spin: 1.6, dance: 4.8, nod: 1.2, shake_head: 1.3, bow: 2.0, wave: 3.0, smile: 2.0, think: 2.5, hair_flip: 1.4, blow_kiss: 1.8};
 function startAction(name) {
   if (!ACT_DUR[name]) return 0;
@@ -668,14 +721,16 @@ function animate(t, dt) {
   actPosture();
   const br = Math.sin(face.bph || t * 1.7) * EXPRESSION.breathing * ({happy: 1.3, sad: 1.15}[MOOD.name] || 1), sway = Math.sin(t * 0.8);
   // hips sway with feet planted
-  const hr = REST.get(HIPS); EUL.set(0, sway * 0.04, sway * 0.022, 'YXZ'); HIPS.quaternion.copy(hr.lq).premultiply(QD.setFromEuler(EUL));
-  HIPS.position.copy(hr.lp); HIPS.position.x += sway * 0.01;
+  const MV = moveOffsets(t, dt);
+  const hr = REST.get(HIPS); EUL.set(0, sway * 0.04 + MV.hy, sway * 0.022 + MV.hr, 'YXZ'); HIPS.quaternion.copy(hr.lq).premultiply(QD.setFromEuler(EUL));
+  HIPS.position.copy(hr.lp); HIPS.position.x += sway * 0.01 + MV.hx; HIPS.position.y += MV.lift; HIPS.position.z += MV.fwd;
   root.updateMatrixWorld(true);
   for (const n of ['L', 'R']) { const r = REST.get(THIGH[n]); EUL.set(0, -sway * 0.04, -sway * 0.022, 'YXZ'); THIGH[n].quaternion.copy(r.lq); THIGH[n].updateMatrixWorld(); worldRotate(THIGH[n], 0, -sway * 0.04, -sway * 0.022 * 0); }
-  worldRotate(BSP, cur.spine.x + br * 0.006, cur.spine.y, cur.spine.z); BSP.updateMatrixWorld(true);
-  worldRotate(BCH, cur.chest.x - br * 0.01, cur.chest.y, cur.chest.z); BCH.updateMatrixWorld(true);
+  worldRotate(BSP, cur.spine.x + br * 0.006 + MV.sx, cur.spine.y, cur.spine.z + MV.sz); BSP.updateMatrixWorld(true);
+  worldRotate(BCH, cur.chest.x - br * 0.01 + MV.cx, cur.chest.y, cur.chest.z + MV.cz); BCH.updateMatrixWorld(true);
   worldRotate(BNK, cur.head.x * 0.35 + cur.look.x * 0.4, cur.head.y * 0.35 + cur.look.y * 0.4, cur.head.z * 0.3); BNK.updateMatrixWorld(true);
-  worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + Math.sin(t * 0.9) * 0.012, cur.head.y * 0.65 + cur.look.y * 0.6 + Math.sin(t * 0.6) * 0.025, cur.head.z * 0.7); BHD.updateMatrixWorld(true);
+  worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + Math.sin(t * 0.9) * 0.012, cur.head.y * 0.65 + cur.look.y * 0.6 + Math.sin(t * 0.6) * 0.025, cur.head.z * 0.7 + MV.hdz); BHD.updateMatrixWorld(true);
+  if (MV.hdx) { worldRotate(BHD, cur.head.x * 0.65 + cur.look.x * 0.6 + MV.hdx, cur.head.y * 0.65 + cur.look.y * 0.6, cur.head.z * 0.7 + MV.hdz); BHD.updateMatrixWorld(true); }
   // arms
   for (const n of ['L', 'R']) {
     let tg = pose[n];
@@ -707,7 +762,7 @@ function animate(t, dt) {
   const kr = Math.min(1, dt * 5);
   for (const m of ['smile', 'jawOpen', 'squint', 'kiss', 'browUp', 'browDown', 'upperLipUp', 'lowerLipDown', 'mouthWide', 'eyesWide', 'lids', 'smirk', 'eyeSqL', 'eyeSqR', 'browOuterL', 'browOuterR', 'frown', 'pucker', 'eyeWide']) face.w[m] = (face.w[m] || 0) + ((F[m] || 0) - (face.w[m] || 0)) * kr;
   if (face.pokeT > 0) { face.pokeT -= dt; W_s(face.pokeT); }
-  const BRATE = {flirty: 1, happy: 1.3, sad: 0.68, seduced: 0.85}[F.mood] || 1;
+  const BRATE = {flirty: 1, happy: 1.3, sad: 0.68, seduced: 0.85, empathy: 0.92, sympathy: 0.78, lingerie: 0.9}[F.mood] || 1;
   face.bph = (face.bph || 0) + dt * 1.53 * BRATE;
   const W_ = face.w, breath = Math.sin(face.bph) * 0.5 + 0.5;
   setFace('smile', W_.smile); setFace('squint', W_.squint); setMorph('browDown', W_.browDown); setMorph('mouthWide', W_.mouthWide); setMorph('eyesWide', W_.eyesWide);
@@ -726,7 +781,8 @@ function animate(t, dt) {
   setMorph('noseSneerLeft', nostril); setMorph('noseSneerRight', nostril);
   if (F.mood === 'seduced') setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.05));  // slow parted-lip breath
   faceLight.color.lerp(C(F.mood === 'seduced' ? '#ffb4b8' : '#fff4f8'), Math.min(1, dt));            // warmer blush response
-  const bl = clamp(face.blink + W_.squint * 0.25 + (W_.lids || 0), 0, 1); setFace('blinkL', bl); setFace('blinkR', bl);
+  const bl = clamp(face.blink + W_.squint * 0.25 + (W_.lids || 0), 0, 1); face.wink = Math.max(0, (face.wink || 0) - dt * 3.2);
+  setFace('blinkL', clamp(bl + Math.sin(Math.min(1, face.wink) * Math.PI) * 1.0, 0, 1)); setFace('blinkR', bl);
   // micro-saccades: small random eye darts every 0.4–1.8 s
   face.sacT = (face.sacT ?? 0) - dt; if (face.sacT < 0) { const dart = F.mood === 'flirty' && Math.random() < 0.22; face.sacT = dart ? 0.45 : 0.4 + Math.random() * 1.4; face.sx = EXPRESSION.saccades ? (dart ? (Math.random() < 0.5 ? -1 : 1) * 0.22 : (Math.random() - 0.5) * 0.06) : 0; face.sy = EXPRESSION.saccades ? (dart ? -0.06 : (Math.random() - 0.5) * 0.04) : 0; }
   // eyes look at the camera (or up when thinking)
@@ -736,6 +792,7 @@ function animate(t, dt) {
   if (dl.z < 0.1) { ex2 = 0; ey = 0; } if (F.lookUp) { ey = 0.32; ex2 *= 0.3; } if (F.lookDown) { ey = -0.2; ex2 *= 0.4; }
   face.eyeX += (ex2 - face.eyeX) * Math.min(1, dt * 10); face.eyeY += (ey - face.eyeY) * Math.min(1, dt * 10);
   for (const n of ['L', 'R']) { EYE[n].updateMatrixWorld(); worldRotate(EYE[n], -face.eyeY, face.eyeX, 0); }
+  if (MOODENG) MOODENG.update(dt);
   root.updateMatrixWorld(true);
   for (const sp of SPRINGS) sp.update(dt);
   root.updateMatrixWorld(true);
@@ -750,7 +807,7 @@ function animate(t, dt) {
       rimP.color.lerp(a, ck); rimC.color.lerp(b, ck); fill.color.lerp(a.clone().lerp(b, 0.5).lerp(C('#ffffff'), 0.55), ck);
       rimP.intensity *= breathe; rimC.intensity = rimC.intensity * 0.6 + (2.0 * Math.PI * breathe) * 0.4 * ck + rimC.intensity * 0.4 * (1 - ck);
       key.color.lerp(C('#fff1ea'), ck);
-    } else { rimP.color.lerp(C('#ff3fb0'), ck); rimC.color.lerp(C('#3fd8ff'), ck); fill.color.lerp(C('#ffc6dc'), ck); }
+    } else { const rc = M_.rims || ['#ff3fb0', '#3fd8ff']; rimP.color.lerp(C(rc[0]), ck); rimC.color.lerp(C(rc[1]), ck); fill.color.lerp(C(M_.rims ? '#ffe2d2' : '#ffc6dc'), ck); }
     UNI.rimCol.value.copy(rimP.color); }
   phonesS += ((pose.phones ? 1 : 0) - phonesS) * Math.min(1, dt * 8);
   if (phones) { phones.visible = phonesS > 0.02; phones.scale.setScalar(Math.max(0.001, phonesS)); }
@@ -775,7 +832,7 @@ class SpringBone {
     this.v.addScaledVector(a, dt); this.p.addScaledVector(this.v, dt);
     // constrain to the anatomical cone and to the bone length
     const dir = this.p.clone().sub(head).normalize(); let ang = axis.angleTo(dir);
-    const lim = this.max * Math.min(1.5, PHYS.body.intensity);
+    const lim = this.max * Math.min(1.5, PHYS.body.intensity) * (this.mid ? PHYS.chest : PHYS.hips);
     if (ang > lim) { const q = new T.Quaternion().setFromUnitVectors(axis, dir); const w = lim / ang; q.slerp(new T.Quaternion(), 1 - w); dir.copy(axis).applyQuaternion(q); ang = lim; }
     this.p.copy(head).addScaledVector(dir, this.len);
     if (this.mid) {   // centre-plane boundary: the two sides may press softly together but never pass the sternum line
@@ -806,7 +863,7 @@ function thighSprings(dt) {
     const st = PHYS.body.stiff * 320, dm = 2 * Math.sqrt(st) * (0.25 + PHYS.body.damp);
     const a = goal.clone().sub(s.p).multiplyScalar(st).addScaledVector(s.v, -dm); a.y -= 9.8 * PHYS.gravity * 0.1;
     s.v.addScaledVector(a, dt); s.p.addScaledVector(s.v, dt);
-    const off = s.p.clone().sub(goal), lim = 0.003 * Math.min(1.5, PHYS.body.intensity);
+    const off = s.p.clone().sub(goal), lim = 0.003 * Math.min(1.5, PHYS.body.intensity) * PHYS.hips;
     if (off.length() > lim) { off.setLength(lim); s.p.copy(goal).add(off); }
     // into the bind (rest) frame of the thigh so skinning carries it along
     s.b.getWorldQuaternion(_inv); _inv.multiply(REST.get(s.b).q.clone().invert()).invert();
@@ -939,6 +996,7 @@ function resize() {
   const inMenu = document.body.classList.contains('menu') && !renderer.xr.isPresenting;
   if (inMenu && w >= 900 && h >= 600 && w > h) camera.setViewOffset(w, h, -w * 0.15, 0, w, h);   // laptop: card on the left
   else if (inMenu && w > h && h <= 520) camera.setViewOffset(w, h, w * 0.22, 0, w, h);   // phone landscape: card on the right
+  else if (!inMenu && document.body.classList.contains('drawer-open') && w >= 768) camera.setViewOffset(w, h, (w > 1024 ? 380 : 352) / 2, 0, w, h);   // keep NOVA centred beside the drawer
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   if (composer) { const s = renderer.getDrawingBufferSize(new T.Vector2()); composer.setSize(s.x, s.y); }
@@ -1061,7 +1119,7 @@ function say(text) {
 function toggleVoice() {
   SPEECH.muted = !SPEECH.muted; const b = $('voice'); b.classList.toggle('on', !SPEECH.muted); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on';
   if ($('voice')) { $('voice').classList.toggle('on', !SPEECH.muted); $('voice').textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; }
-  if (!SPEECH.muted && !document.body.classList.contains('menu')) say(pick(LINES[MOOD.name].hello));
+  if (!SPEECH.muted && !document.body.classList.contains('menu')) say(pick(ML(LINES).hello));
 }
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const LINES = {
@@ -1069,7 +1127,13 @@ const LINES = {
   sad:     {hello: ['Oh… hi. It’s been a long day.', 'Hey. I’m glad you’re here.'], mood: ['Everything feels a little grey right now.', 'Stay with me for a bit?']},
   happy:   {hello: ['Hi hi! This is so fun!', 'Hey! Let’s go explore!'], mood: ['I love this vibe!', 'Today feels amazing.']},
   seduced: {hello: ['Mm… hello there.', 'Well, look who’s back.'], mood: ['Take your time. I’m not going anywhere.', 'I like it when it’s just us.']},
+  empathy: {hello: ['Hey. I’m really glad you’re here.', 'Hi. How are you, honestly?'], mood: ['I’m listening — take your time.', 'Whatever it is, you can tell me.']},
+  sympathy: {hello: ['Hi. Breathe — you made it here.', 'Hey you. Let’s take it slow today.'], mood: ['You’ve been carrying a lot. I’m here.', 'One thing at a time. We’ve got this.']},
+  lingerie: {hello: ['Well… hello. Like the new look?', 'There you are. I dressed up a little.'], mood: ['Feeling a little bold tonight.', 'All eyes on me? Good.']},
 };
+// line tables are written per mood; moods without their own entry borrow the closest voice
+const MOOD_VOICE = {empathy: 'happy', sympathy: 'sad', lingerie: 'flirty'};
+const ML = d => d[MOOD.name] ?? d[MOOD_VOICE[MOOD.name]] ?? d.happy;
 // what she says about things the camera sees (COCO-SSD class names)
 const OBJ = {
   person: 'someone', car: 'a car', truck: 'a truck', bus: 'a bus', motorcycle: 'a motorbike', bicycle: 'a bike', 'cell phone': 'a phone', laptop: 'a laptop', tv: 'a screen',
@@ -1090,11 +1154,14 @@ const GENERIC = {
   happy: ['Look, {o}!', 'Is that {o}? Fun!', 'Ooh, {o}! I love it.'],
   sad: ['Oh… {o}.', 'I see {o}. That’s nice, I guess.', '{O}… it reminds me of something.'],
   seduced: ['Mm, {o}. Interesting.', 'I noticed {o}.', '{O}… not bad at all.'],
+  empathy: ['Oh, {o}. Is that yours?', 'I see {o}. Tell me about it?'],
+  sympathy: ['{O}… little things like that make a space feel like home.', 'I see {o}. Cozy.'],
 };
 function react(cls) {
-  const sp = SPECIAL[cls] && SPECIAL[cls][MOOD.name];
+  if (BRAIN) BRAIN.noteSeen(OBJ[cls] || cls);
+  const sp = SPECIAL[cls] && ML(SPECIAL[cls]);
   if (sp) return say(sp);
-  const o = OBJ[cls] || ('a ' + cls), line = pick(GENERIC[MOOD.name]).replace('{o}', o).replace('{O}', o[0].toUpperCase() + o.slice(1));
+  const o = OBJ[cls] || ('a ' + cls), line = pick(ML(GENERIC)).replace('{o}', o).replace('{O}', o[0].toUpperCase() + o.slice(1));
   say(line);
 }
 // lightweight object detection: COCO-SSD (TensorFlow.js), loaded on first use, run every 3 s on the camera frame
@@ -1195,7 +1262,7 @@ document.addEventListener('input', e => {
   if (e.target.classList.contains('lightspeed')) setFlirtLight({speed: +e.target.value});
 });
 setFlirtLight({});
-window.__nova.setHairColor = setHairColor; window.__nova.HAIR = HAIR; window.__nova.FLIRT_LIGHT = FLIRT_LIGHT; window.__nova.setFlirtLight = setFlirtLight; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
+window.__nova.setHairColor = setHairColor; window.__nova.pip = (on) => { document.body.classList.toggle('observer', on); pipShow(on); }; window.__nova.setMove = (m) => setMove(m); window.__nova.BRAIN = BRAIN; window.__nova.MOODENG = MOODENG; window.__nova.HAIR = HAIR; window.__nova.FLIRT_LIGHT = FLIRT_LIGHT; window.__nova.setFlirtLight = setFlirtLight; window.__nova.PARTY = PARTY; window.__nova.loadParty = loadParty;
 function showGroup(g) {
   document.querySelectorAll('button[data-otab]').forEach(b => { const on = b.dataset.otab === g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.ogroup').forEach(d => d.hidden = d.dataset.group !== g);
@@ -1226,7 +1293,7 @@ function setOutfit(name, speak) {
   showGroup(OUTFIT_GROUP[name]);
   document.querySelectorAll('.tints').forEach(d => d.hidden = name !== 'bodycon');
   if (speak && MODE.ar === 'observer') return say(line('outfit'));
-  if (speak) say(pick({flirty: ['Ooh, you picked this one? Good taste.', 'How do I look?'], happy: ['A new outfit! I love it!', 'Yay, change of style!'], sad: ['Oh… a new outfit. Thank you.', 'It does feel a bit nicer.'], seduced: ['Mm. You like me in this?', 'Better?']}[MOOD.name]));
+  if (speak) say(pick(ML({flirty: ['Ooh, you picked this one? Good taste.', 'How do I look?'], happy: ['A new outfit! I love it!', 'Yay, change of style!'], sad: ['Oh… a new outfit. Thank you.', 'It does feel a bit nicer.'], seduced: ['Mm. You like me in this?', 'Better?']})));
 }
 /* ---------------- Observer mode: NOVA stays put, watches you (face, hands, smile) and listens for commands ---------------- */
 const OBS = {vision: null, loading: false, raf: 0, last: 0, cool: {}, wave: [], smileT: 0, faceSeen: 0, rec: null, listening: false};
@@ -1246,7 +1313,7 @@ const OBS_LINES = {
   outfit: {flirty: 'Wait—hold on, did you just switch my outfit? I love it!', happy: 'New outfit! Love it!', sad: 'A new outfit… thank you.', seduced: 'You like me in this?'},
   bye: {flirty: 'Leaving already? Come back soon.', happy: 'Bye bye! See you soon!', sad: 'Oh… bye. Come back, okay?', seduced: 'Don’t keep me waiting.'},
 };
-const line = k => OBS_LINES[k][MOOD.name];
+const line = k => ML(OBS_LINES[k]);
 async function loadVision() {
   if (OBS.vision || OBS.loading) return OBS.vision; OBS.loading = true; $('detect').textContent = 'Loading vision…';
   try {
@@ -1260,9 +1327,10 @@ async function loadVision() {
   } catch (e) { console.warn('vision unavailable', e); }
   OBS.loading = false; $('detect').textContent = OBS.vision ? 'Watching you' : 'Vision unavailable'; return OBS.vision;
 }
+// vision runs on its own ~12 fps timer, independent of requestAnimationFrame, so 120 Hz rendering stays smooth
 function visionLoop() {
-  OBS.raf = requestAnimationFrame(visionLoop);
-  const now = performance.now(); if (!OBS.vision || video.readyState < 2 || now - OBS.last < 90) return; OBS.last = now;
+  OBS.raf = setTimeout(visionLoop, 80);
+  const now = performance.now(); if (!OBS.vision || video.readyState < 2 || document.hidden) return; OBS.last = now;
   const mirror = MODE.facing === 'user';
   try {
     const f = OBS.vision.face.detectForVideo(video, now);
@@ -1273,7 +1341,8 @@ function visionLoop() {
       if (!OBS.faceSeen) { OBS.faceSeen = now; if (cooldown('face', 30000)) say(line('face')); }
       const bs = {}; (f.faceBlendshapes[0] || {categories: []}).categories.forEach(c => { bs[c.categoryName] = c.score; });
       const smile = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) / 2;
-      if (smile > 0.55) { face.pokeT = 1.2; if (++OBS.smileT > 4 && cooldown('smile', 20000)) say(line('smile')); } else OBS.smileT = 0;
+      if (smile > 0.55) face.pokeT = 1.2;                    // she smiles back; spoken reactions come from the mood engine
+      if (MOODENG) MOODENG.scoreFace(bs, now);
       const width = Math.abs(lm[454].x - lm[234].x);
       if (width > 0.55 && cooldown('close', 25000)) { say(line('close')); face.pokeT = 1.5; }
     } else if (OBS.faceSeen && now - OBS.faceSeen > 8000) OBS.faceSeen = 0;
@@ -1284,7 +1353,7 @@ function visionLoop() {
         OBS.wave.push({x: wrist.x, t: now}); OBS.wave = OBS.wave.filter(w => now - w.t < 1500);
         const xs = OBS.wave.map(w => w.x), span = Math.max(...xs) - Math.min(...xs);
         let turns = 0; for (let i = 2; i < xs.length; i++) if ((xs[i] - xs[i - 1]) * (xs[i - 1] - xs[i - 2]) < 0) turns++;
-        if (span > 0.08 && turns >= 2 && cooldown('wave', 9000)) { waveBack(); say(line('wave')); OBS.wave = []; }
+        if (span > 0.08 && turns >= 2 && cooldown('wave', 9000)) { waveBack(); face.pokeT = 2; cur.head.z += 0.1; say(line('wave')); OBS.wave = []; if (BRAIN) BRAIN.noteWave(); }
       }
       const map = {Thumb_Up: 'thumb', Victory: 'peace', Pointing_Up: 'point', ILoveYou: 'love'};
       if (map[name] && score > 0.7 && cooldown(map[name], 15000)) { say(line(map[name])); face.pokeT = 1.2; }
@@ -1305,15 +1374,35 @@ function startListening() {
   $('listen').classList.add('on'); $('listen').textContent = 'Mic: on';
 }
 function stopListening() { OBS.listening = false; if (OBS.rec) try { OBS.rec.stop(); } catch (e) {} OBS.rec = null; if ($('listen')) { $('listen').classList.remove('on'); $('listen').textContent = 'Mic: off'; } }
+/* what she hears (chat or voice) feeds memory and the mood engine */
+function hear(text, via) {
+  if (BRAIN) BRAIN.remember('user', text);
+  if (MOODENG) { const cat = MOODENG.scoreText(text, via === 'voice' ? 'voice' : 'chat'); if (cat && BRAIN) BRAIN.noteMood(cat); }
+}
+/* offline brain: body actions and outfit/mood commands first, then the intent engine; returns what she said */
+function offlineReply(text) {
+  const t = text.toLowerCase(), acts = localActions(t);
+  if (acts.length) { queueActions(acts); const l = pick(ACT_LINES); say(l); if (BRAIN) BRAIN.remember('nova', l); return l; }
+  const before = SPEECH.last; quickCommand(t);
+  if (SPEECH.last !== before) return $('bubble').textContent;
+  if (OUTFIT_CHANGE.t && performance.now() - OUTFIT_CHANGE.t < 200) return 'Changing…';
+  const r = BRAIN ? BRAIN.offline(text, MOOD.name) : {say: pick(ML(LINES).mood)};
+  if (r.intent === 'greet' || r.intent === 'bye') waveBack();
+  if (r.say) { say(r.say); if (BRAIN) BRAIN.remember('nova', r.say); }
+  return r.say;
+}
 function command(t) {
   if (SPEECH.on) return;                         // ignore her own voice
-  if (aiReady()) return sendChat(t, 'voice');     // with a Groq key, every spoken line goes to her AI brain
+  if (aiReady()) return sendChat(t, 'voice');     // with a model connected, every spoken line goes to the AI brain
+  hear(t, 'voice'); offlineReply(t);
+}
+const OUTFIT_CHANGE = {t: 0};
+function quickCommand(t) {
   const has = (...w) => w.some(x => t.includes(x));
-  const acts = localActions(t); if (acts.length) { queueActions(acts); return say(pick(ACT_LINES)); }
-  if (has('hello', 'hi nova', 'hey nova', 'hi', 'hey')) { waveBack(); return say(line('hello')); }
-  if (has('how are you', 'how you doing')) return say(line('how'));
-  if (has('your name', 'who are you')) return say(line('name'));
-  for (const m of ['flirty', 'happy', 'sad', 'seduced']) if (t.includes(m)) { setMood(m, false); return say(OBS_LINES.hello[m]); }
+  const mm = t.match(/\b(be|get|feel|go|switch to|turn on)\s+(flirty|happy|sad|seduced|empathetic|sympathetic)\b|\b(flirty|happy|sad|seduced|empathy|sympathy) (mode|mood)\b/);
+  if (mm) { const w = mm[2] || mm[3], m = {empathetic: 'empathy', sympathetic: 'sympathy'}[w] || w; setMood(m, false); return say(pick(ML(LINES).mood)); }
+  if (has('auto mood', 'auto mode')) { setMood('auto', false); return say('Okay — I’ll follow your vibe.'); }
+  if (has('lingerie mode')) { setMood('lingerie', false); return say(pick(LINES.lingerie.hello)); }
   if (has('qipao', 'chinese dress')) return setOutfit('qipao', true);
   if (has('gown', 'evening dress')) return setOutfit('gown', true);
   if (has('bikini', 'swimsuit', 'swim suit', 'beach')) return setOutfit('bikini', true);
@@ -1328,11 +1417,9 @@ function command(t) {
   if (OUTFIT.name === 'bodycon') for (const t of Object.keys(TINTS)) if (t === 'charcoal' ? has('charcoal', 'metallic') : has(t)) { setTint(t); return say('Like this colour?'); }
   if (has('latex', 'original outfit')) return setOutfit('latex', true);
   if (has('change outfit', 'change your outfit', 'change clothes', 'new outfit')) { const o = OUTFIT_ORDER; return setOutfit(o[(o.indexOf(OUTFIT.name) + 1) % o.length], true); }
-  if (has('wave')) { waveBack(); return say(line('wave')); }
+  if (has('wave at me', 'wave to me', 'wave back')) { waveBack(); return say(line('wave')); }
   if (has('spin', 'twirl', 'turn around')) { setPose('twirl'); return say('Like this?'); }
-  if (has('smile')) { face.pokeT = 2.5; return say('Like this?'); }
-  if (has('bye', 'goodbye', 'see you')) { waveBack(); return say(line('bye')); }
-  if (has('nova')) return say(pick(LINES[MOOD.name].mood));
+  for (const [mv, ws] of MOVE_WORDS) if (has(...ws)) { setMove(mv); return say(mv === 'idle' ? 'Okay, relaxing.' : pick(ACT_LINES)); }
 }
 
 /* =================================================================== chat with NOVA (Groq LLM + actions + what she sees) */
@@ -1340,7 +1427,9 @@ const CHAT = {open: false, mode: 'text', busy: false, history: [], rec: null, li
   key: (() => { try { return localStorage.getItem('nova.groqKey') || ''; } catch (e) { return ''; } })(),
   model: (() => { try { return localStorage.getItem('nova.groqModel') || 'openai/gpt-oss-20b'; } catch (e) { return 'openai/gpt-oss-20b'; } })()};
 try { CHAT.autoSee = localStorage.getItem('nova.autoSee') !== '0'; } catch (e) {}
-const aiReady = () => !!CHAT.key;
+if (BRAIN && CHAT.key && !BRAIN.llm.key) BRAIN.setLLM({key: CHAT.key, model: CHAT.model});
+const aiReady = () => BRAIN ? BRAIN.llmReady() : !!CHAT.key;
+try { const im = localStorage.getItem('nova.imode'); if (im === 'chat' || im === 'both' || im === 'voice') CHAT.mode = im; else CHAT.mode = 'both'; } catch (e) { CHAT.mode = 'both'; }
 const ACT_LINES = ['Watch this!', 'Okay, okay, here goes!', 'Ta-da!', 'Easy.', 'Like this?'];
 const ACT_WORDS = [['backflip', ['backflip', 'back flip', 'flip backwards', 'somersault']], ['frontflip', ['front flip', 'frontflip', 'flip forward']], ['jump', ['jump', 'hop']],
   ['spin', ['spin', 'twirl', 'turn around']], ['dance', ['dance', 'groove', 'show me your moves']], ['wave', ['wave']], ['nod', ['nod', 'say yes']], ['shake_head', ['shake your head', 'say no']],
@@ -1358,12 +1447,14 @@ function seenNow() {
 }
 function systemPrompt() {
   return `You are NOVA, a goth-cyberpunk AI companion with a 3D body who lives inside an AR app on the user's phone or laptop.
-Personality: witty, warm, confident, a little teasing; current mood is "${MOOD.name}" (flirty, sad, happy or seduced) — let it colour your tone.
+Personality: witty, warm, observant and genuinely caring — a grounded, attentive companion. You understand American English and Indian English / Hinglish (yaar, bhai, scene, jugaad, chai, cricket, festivals, office grind, traffic, late-night coding); mirror Hinglish lightly only when the user uses it.
+Current mood is "${MOOD.name}" — let it colour your tone. In empathy mood validate their feelings; in sympathy mood be calm, slower and supportive when they share stress, fatigue, loss or frustration.
+What you remember about the user: ${BRAIN ? BRAIN.summary() || 'nothing yet' : 'nothing yet'}
 Keep every reply short and natural for speech: 1-3 sentences, under 45 words, no emojis, no markdown, no stage directions.
 Keep it PG-13: playful flirting is fine, nothing sexually explicit, nothing hateful or dangerous.
 You can move your body. When the user asks you to do something physical (or it fits naturally), add actions from this exact list:
 backflip, frontflip, jump, spin, dance, wave, nod, shake_head, bow, smile, think, hair_flip, blow_kiss.
-You can also change your mood (flirty, sad, happy, seduced) or outfit (latex, qipao, gown, bikini, denim, bodycon, satin, cutout, lace, sequin, lingerie) when asked. Party outfits: bodycon = ruched mini, satin = cowl-neck slip, cutout = one-shoulder dress, lace = lace party dress, sequin = sequin and feather mini.
+You can also change your mood (flirty, happy, sad, empathy, sympathy) or outfit (latex, qipao, gown, bikini, denim, bodycon, satin, cutout, lace, sequin, lingerie) when asked. Party outfits: bodycon = ruched mini, satin = cowl-neck slip, cutout = one-shoulder dress, lace = lace party dress, sequin = sequin and feather mini.
 Right now: outfit "${OUTFIT.name}"; what you can see: ${seenNow()}.
 Reply ONLY with a JSON object: {"say": "<what you say>", "actions": ["..."], "mood": "<optional>", "outfit": "<optional>"}.`;
 }
@@ -1374,6 +1465,7 @@ function addMsg(who, text) {
   log.scrollTop = log.scrollHeight;
 }
 async function groq(messages) {
+  if (BRAIN) { try { return await BRAIN.llmChat(messages); } catch (e) { const er = new Error(e.message); er.status = /401|invalid.*key|unauthor/i.test(e.message) ? 401 : /429|rate/i.test(e.message) ? 429 : 0; throw er; } }
   const body = {model: CHAT.model, messages, temperature: 0.85, max_completion_tokens: 400, response_format: {type: 'json_object'}};
   if (/gpt-oss/.test(CHAT.model)) body.reasoning_effort = 'low';
   let r = await fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {Authorization: 'Bearer ' + CHAT.key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -1389,23 +1481,16 @@ function parseReply(txt) {
   return o;
 }
 function applyReply(o) {
-  if (o.mood && MOODS[o.mood] && o.mood !== MOOD.name) setMood(o.mood, false);
+  if (o.mood && AUTO_MOODS.includes(o.mood) && o.mood !== MOOD.name && MOODCTL.auto) { setMood(o.mood, false, 'auto'); if (MOODENG) MOODENG.force(o.mood); }
   if (o.outfit && OUTFIT_LABEL[o.outfit] && o.outfit !== OUTFIT.name) setOutfit(o.outfit, false);
   const done = queueActions(Array.isArray(o.actions) ? o.actions : []);
-  if (o.say) { say(o.say); addMsg('nova', o.say); }
+  if (o.say) { say(o.say); addMsg('nova', o.say); if (BRAIN) BRAIN.remember('nova', o.say); }
   return done;
 }
 async function sendChat(text, via) {
   text = String(text || '').trim(); if (!text) return;
-  addMsg('you', text);
-  if (!aiReady()) {   // offline brain: actions + simple commands
-    const acts = localActions(text);
-    if (acts.length) { queueActions(acts); const l = pick(ACT_LINES); say(l); addMsg('nova', l); return; }
-    const before = SPEECH.last; command(text.toLowerCase());
-    if (SPEECH.last === before) { const l = CHAT.nagged ? pick(LINES[MOOD.name].mood) : 'I can do moves and outfits right now. Add a Groq key in Chat settings and I can really talk with you.'; CHAT.nagged = true; say(l); addMsg('nova', l); }
-    else addMsg('nova', $('bubble').textContent);
-    return;
-  }
+  addMsg('you', text); hear(text, via);
+  if (!aiReady()) { const r = offlineReply(text); if (r) addMsg('nova', r); return; }
   if (CHAT.busy) return; CHAT.busy = true; setChatStatus('NOVA is thinking…');
   CHAT.history.push({role: 'user', content: text}); CHAT.history = CHAT.history.slice(-16);
   try {
@@ -1446,20 +1531,23 @@ function chatMic(on) {
   const vm = $('voicemic'); if (vm) vm.textContent = CHAT.listening ? 'Listening… tap to stop' : 'Tap to talk';
   setChatStatus('');
 }
+/* interaction modes: chat (text + subtitles, no speech), both (text + mic + speech), voice (mic + speech, no text box) */
 function setChatMode(m) {
-  CHAT.mode = m; document.body.classList.toggle('chat-voice', m === 'voice');
-  document.querySelectorAll('[data-cmode]').forEach(b => b.classList.toggle('on', b.dataset.cmode === m));
-  if (SPEECH.muted) toggleVoice();
-  if (m === 'voice') { chatMic(true); const vm = $('voicemic'); if (vm) vm.focus(); } else { const ci = $('chatinput'); if (ci) ci.focus(); }
+  if (m === 'text') m = 'both';
+  CHAT.mode = m; try { localStorage.setItem('nova.imode', m); } catch (e) {}
+  document.body.classList.toggle('chat-voice', m === 'voice'); document.body.classList.toggle('chat-textonly', m === 'chat');
+  document.querySelectorAll('[data-imode]').forEach(b => { const on = b.dataset.imode === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if (m === 'chat') { if (!SPEECH.muted) toggleVoice(); chatMic(false); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  else if (SPEECH.muted) toggleVoice();
+  if (!CHAT.open) return;
+  if (m === 'voice') { chatMic(true); const vm = $('voicemic'); if (vm) vm.focus(); } else { if (m === 'chat') chatMic(false); const ci = $('chatinput'); if (ci) ci.focus(); }
   setChatStatus('');
 }
 function openChat(on) {
   CHAT.open = on; document.body.classList.toggle('chatting', on); $('chat').hidden = !on;
   if ($('chatbtn')) $('chatbtn').classList.toggle('on', on);
   if (on) {
-    $('groqkey').value = CHAT.key ? '••••••••' + CHAT.key.slice(-4) : ''; $('groqmodel').value = CHAT.model; $('autosee').checked = CHAT.autoSee;
-    if (!$('chatlog').children.length) addMsg('nova', aiReady() ? 'Hey you. Talk to me — or tell me to do something. A backflip, maybe?' : 'Hey! Tell me to dance, jump or do a backflip. To really chat, add your Groq key in Settings.');
-    if (!aiReady()) { $('chatset-panel').hidden = false; $('chatset').setAttribute('aria-expanded', 'true'); }
+    if (!$('chatlog').children.length) addMsg('nova', BRAIN && BRAIN.mem.name ? `Hey ${BRAIN.mem.name}! What's the scene today?` : 'Hey you! Talk to me about anything — or tell me to dance, twirl or change outfits.');
     setChatMode(CHAT.mode);
   } else chatMic(false);
 }
@@ -1467,17 +1555,7 @@ $('chatform').addEventListener('submit', e => { e.preventDefault(); const v = $(
 $('chatmic').addEventListener('click', () => chatMic(!CHAT.listening));
 $('voicemic').addEventListener('click', () => chatMic(!CHAT.listening));
 $('chatclose').addEventListener('click', () => openChat(false));
-$('chatset').addEventListener('click', () => { const p = $('chatset-panel'); p.hidden = !p.hidden; $('chatset').setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) $('groqkey').focus(); });
-document.querySelectorAll('[data-cmode]').forEach(b => b.addEventListener('click', () => setChatMode(b.dataset.cmode)));
-$('groqsave').addEventListener('click', () => {
-  const v = $('groqkey').value.trim();
-  if (v && !v.startsWith('••')) CHAT.key = v;
-  CHAT.model = $('groqmodel').value; CHAT.autoSee = $('autosee').checked;
-  try { localStorage.setItem('nova.groqKey', CHAT.key); localStorage.setItem('nova.groqModel', CHAT.model); localStorage.setItem('nova.autoSee', CHAT.autoSee ? '1' : '0'); } catch (e) {}
-  $('groqkey').value = CHAT.key ? '••••••••' + CHAT.key.slice(-4) : ''; $('chatset-panel').hidden = true; $('chatset').setAttribute('aria-expanded', 'false');
-  addMsg('sys', CHAT.key ? 'Groq key saved on this device. NOVA can chat now.' : 'No key saved yet.'); $('chatinput').focus();
-});
-$('groqclear').addEventListener('click', () => { CHAT.key = ''; try { localStorage.removeItem('nova.groqKey'); } catch (e) {} $('groqkey').value = ''; addMsg('sys', 'Key removed from this device.'); });
+
 addEventListener('keydown', e => { if (e.key === 'Escape' && CHAT.open) openChat(false); });
 window.__nova.queueActions = queueActions; window.__nova.sendChat = sendChat; window.__nova.openChat = openChat; window.__nova.ACT = ACT;
 
@@ -1485,26 +1563,66 @@ window.__nova.loadVision = loadVision; window.__nova.command = t => command(t);
 async function startObserver() {
   if (MODE.ar === 'camera') stopCamera();
   try { await openCamera(MODE.facing || 'user'); } catch (e) { bubble('Allow camera access so I can see you.'); return; }
-  MODE.ar = 'observer'; setStudio(false); document.body.classList.add('observer');
+  MODE.ar = 'observer'; setStudio(true); document.body.classList.add('observer'); pipShow(true);
   setPose('idle'); TURN.yaw = 0; TURN.vel = 0; controls.enabled = false;             // stationary: she stays exactly where she is
   camera.position.set(0, 1.2, 3.3); controls.target.set(0, 1.0, 0); controls.update();
   if (SPEECH.muted) toggleVoice();
   startListening(); startDetection();
-  await loadVision(); cancelAnimationFrame(OBS.raf); visionLoop();
+  await loadVision(); clearTimeout(OBS.raf); visionLoop();
   say(line('hello'));
 }
 function stopObserver() {
-  cancelAnimationFrame(OBS.raf); stopListening(); stopDetection(); controls.enabled = true; document.body.classList.remove('observer');
+  pipShow(false); clearTimeout(OBS.raf); stopListening(); stopDetection(); controls.enabled = true; document.body.classList.remove('observer');
   const st = video.srcObject; if (st) st.getTracks().forEach(t => t.stop()); video.srcObject = null; video.classList.remove('mirror');
   MODE.ar = 'off'; setStudio(true); resetView();
 }
-async function flipCamera() { if (MODE.ar !== 'observer' && MODE.ar !== 'camera') return; try { await openCamera(MODE.facing === 'user' ? 'environment' : 'user'); } catch (e) {} }
-function setMood(name, speak) {
-  MOOD.name = name; EXPRESSION.preset = MOODS[name].expr;
-  document.querySelectorAll('button[data-mood]').forEach(b => b.classList.toggle('on', b.dataset.mood === name));
-  document.body.dataset.mood = name;
-  if (speak) say(pick(LINES[name].mood));
+/* ---- Observer picture-in-picture: your camera in a draggable rounded card, NOVA full screen */
+const PIP = {el: null, min: false, corner: 'tr'};
+function pipShow(on) {
+  const box = $('pip'); if (!box) return;
+  if (on) { box.querySelector('.pipvid').appendChild(video); box.hidden = false; pipCorner(PIP.corner); pipMin(PIP.min); }
+  else { document.body.insertBefore(video, document.body.firstChild); box.hidden = true; box.style.cssText = ''; }
 }
+function pipCorner(c) {
+  const box = $('pip'); PIP.corner = c; box.style.left = box.style.top = box.style.right = box.style.bottom = '';
+  box.dataset.corner = c; try { localStorage.setItem('nova.pipCorner', c); } catch (e) {}
+}
+function pipMin(m) { PIP.min = m; const box = $('pip'); box.classList.toggle('min', m); const b = $('pipmin'); if (b) { b.textContent = m ? 'Show' : 'Hide'; b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Show your camera preview' : 'Hide your camera preview'); } }
+try { const c = localStorage.getItem('nova.pipCorner'); if (c) PIP.corner = c; } catch (e) {}
+{ // drag the PiP card anywhere, then it snaps to the nearest corner
+  const box = $('pip'); let drag = null;
+  box.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = box.getBoundingClientRect(); drag = {dx: e.clientX - r.left, dy: e.clientY - r.top}; box.setPointerCapture(e.pointerId); box.classList.add('dragging'); });
+  box.addEventListener('pointermove', e => { if (!drag) return; box.dataset.corner = ''; box.style.right = box.style.bottom = 'auto'; box.style.left = (e.clientX - drag.dx) + 'px'; box.style.top = (e.clientY - drag.dy) + 'px'; });
+  const end = e => { if (!drag) return; drag = null; box.classList.remove('dragging'); const r = box.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; pipCorner((cy < innerHeight / 2 ? 't' : 'b') + (cx < innerWidth / 2 ? 'l' : 'r')); };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('keydown', e => { const k = {ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 't', ArrowDown: 'b'}[e.key]; if (!k) return; e.preventDefault(); const c = PIP.corner; pipCorner(k === 'l' || k === 'r' ? c[0] + k : k + c[1]); });
+}
+async function flipCamera() { if (MODE.ar !== 'observer' && MODE.ar !== 'camera') return; try { await openCamera(MODE.facing === 'user' ? 'environment' : 'user'); } catch (e) {} }
+function setMood(name, speak, source = 'user') {
+  if (name === 'auto') { MOODCTL.auto = true; if (MOODENG) { MOODENG.setAuto(true); MOODENG.force(MOOD.name); } }
+  else {
+    if (!MOODS[name]) return;
+    if (source === 'user') { MOODCTL.auto = false; if (MOODENG) { MOODENG.setAuto(false); MOODENG.force(name); } }
+    MOOD.name = name; EXPRESSION.preset = MOODS[name].expr; document.body.dataset.mood = name;
+    if (name === 'lingerie' && OUTFIT.name !== 'lingerie') setOutfit('lingerie', false);
+  }
+  try { localStorage.setItem('nova.moodctl', JSON.stringify({auto: MOODCTL.auto, mood: MOOD.name})); } catch (e) {}
+  document.querySelectorAll('button[data-mood]').forEach(b => { const on = MOODCTL.auto ? b.dataset.mood === 'auto' : b.dataset.mood === MOOD.name; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('.moodnow').forEach(e => { e.textContent = (MOODCTL.auto ? 'Auto · ' : 'Locked · ') + (MOOD_LABEL[MOOD.name] || MOOD.name); });
+  document.querySelectorAll('button[data-mctl]').forEach(b => { const on = (b.dataset.mctl === 'auto') === MOODCTL.auto; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if (speak && name !== 'auto') say(pick(ML(LINES).mood));
+}
+const MOOD_LABEL = {flirty: 'Flirty', happy: 'Happy', sad: 'Sad', seduced: 'Seduced', empathy: 'Empathy', sympathy: 'Sympathy', lingerie: 'Lingerie Mode'};
+if (MOODENG) MOODENG.on(ev => {
+  if (ev.type === 'mood' && MOODCTL.auto) {
+    setMood(ev.to, false, 'auto');
+    if ((ev.to === 'empathy' || ev.to === 'sympathy') && performance.now() - SPEECH.last > 7000 && !CHAT.busy) say(pick(LINES[ev.to].mood));
+  }
+  if (ev.type === 'face' && MODE.ar === 'observer' && BRAIN) {
+    BRAIN.noteMood('face:' + ev.kind);
+    if (cooldown('face_' + ev.kind, 40000)) { const l = BRAIN.faceLine(ev.kind); if (l) say(l); if (ev.kind === 'happy' || ev.kind === 'playful') face.pokeT = 1.5; }
+  }
+});
 
 /* =================================================================== UI */
 // main menu: shown on load and from the Menu button; starting from a tap also unlocks speech on phones
@@ -1519,7 +1637,7 @@ function startFrom(kind) {
   if (kind === 'camera') toggleCamera();
   if (kind === 'observer') startObserver();
   if (kind === 'xr' && $('xrbtn')) $('xrbtn').click();
-  if (kind === 'studio' && 'speechSynthesis' in window && !SPEECH.muted) say(pick(LINES[MOOD.name].hello));
+  if (kind === 'studio' && 'speechSynthesis' in window && !SPEECH.muted) say(pick(ML(LINES).hello));
   if (kind === 'chat') openChat(true);
 }
 if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(ok => { if (ok) $('startxr').hidden = false; }).catch(() => {});
@@ -1531,7 +1649,6 @@ $('overlay').addEventListener('click', e => {
   if (b.dataset.tint) setTint(b.dataset.tint);
   if (b.dataset.hair) setHairColor(HAIR_PRESETS[b.dataset.hair][1], b.dataset.hair);
   if (b.dataset.light) setFlirtLight({cycle: b.dataset.light === 'cycle'});
-  if (b.id === 'outfitbtn') $('outfits').classList.toggle('open');
   if (b.dataset.start) startFrom(b.dataset.start);
   if (b.id === 'menubtn') showMenu(true);
   if (b.id === 'observe') { if (MODE.ar === 'observer') stopObserver(); else startObserver(); }
@@ -1540,17 +1657,62 @@ $('overlay').addEventListener('click', e => {
   if (b.id === 'chatbtn') return openChat(!CHAT.open);
   if (b.id === 'menuvoice') { toggleVoice(); b.textContent = SPEECH.muted ? 'Voice: off' : 'Voice: on'; b.classList.toggle('on', !SPEECH.muted); }
 });
-$('poses').addEventListener('click', e => {
+/* ---- Master Menu drawer */
+function drawer(on) {
+  const d = $('drawer'); if (on === undefined) on = d.hidden; d.hidden = !on; document.body.classList.toggle('drawer-open', on);
+  $('drawerbtn').setAttribute('aria-expanded', on); $('drawerbtn').classList.toggle('on', on);
+  if (on) { updateMemSum(); const l = $('llmendpoint'); if (l && BRAIN) { l.value = BRAIN.llm.endpoint; $('llmmodel').value = BRAIN.llm.model; $('llmkey').value = BRAIN.llm.key ? '••••••••' + BRAIN.llm.key.slice(-4) : ''; } $('autosee').checked = CHAT.autoSee; d.querySelector('summary').focus(); }
+  else $('drawerbtn').focus();
+  resize();
+}
+function updateMemSum() { const e = $('memsum'); if (e) e.textContent = BRAIN ? (BRAIN.summary() || 'Nothing remembered yet.') : 'Memory unavailable.'; }
+function setPhys(k, v) {
+  if (k === 'chest') PHYS.chest = v; else if (k === 'hips') PHYS.hips = v; else if (k === 'hair') PHYS.hair.intensity = v; else if (k === 'cloth') { PHYS.cloth.intensity = v; PHYS.acc.intensity = v; }
+  document.querySelectorAll(`input[data-phys="${k}"]`).forEach(i => { i.value = v; });
+  try { localStorage.setItem('nova.physUI', JSON.stringify({chest: PHYS.chest, hips: PHYS.hips, hair: PHYS.hair.intensity, cloth: PHYS.cloth.intensity})); } catch (e) {}
+}
+try { const p = JSON.parse(localStorage.getItem('nova.physUI') || 'null'); if (p) for (const k of ['chest', 'hips', 'hair', 'cloth']) if (p[k] !== undefined) setPhys(k, Math.min(k === 'hair' || k === 'cloth' ? 1.5 : 1, +p[k])); } catch (e) {}
+function resetAll() {
+  setMove('idle'); ACT.name = null; resetView();
+  for (const k of ['chest', 'hips', 'hair', 'cloth']) setPhys(k, 1);
+  setFlirtLight({cycle: true, speed: 1}); setMood('flirty', false, 'auto'); setMood('auto', false);
+  setOutfit('latex', false); controls.autoRotate = false;
+  say('All reset. Fresh start.');
+}
+$('drawer').addEventListener('input', e => { const k = e.target.dataset.phys; if (k) setPhys(k, +e.target.value); });
+$('overlay').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.pose) { setPose(b.dataset.pose); if (b.dataset.pose === 'bye') { say(pick(['Bye bye!', 'See you soon.', 'Don’t keep me waiting.'])); setTimeout(() => { if (poseName === 'bye') setPose('idle'); }, 3200); } }
+  if (b.id === 'drawerbtn' || b.id === 'drawerclose') drawer(b.id === 'drawerbtn' ? undefined : false);
+  if (b.dataset.mctl) setMood(b.dataset.mctl === 'auto' ? 'auto' : MOOD.name, false);
+  if (b.dataset.imode) { setChatMode(b.dataset.imode); if (!CHAT.open && b.closest('#drawer')) openChat(true); }
+  if (b.dataset.move) { setMove(b.dataset.move); if (b.dataset.move === 'twirl') say(pick(['Watch the hair!', 'Full spin!'])); }
   if (b.id === 'arcam') toggleCamera();
   if (b.id === 'voice') toggleVoice();
-  if (b.id === 'spin') { controls.autoRotate = !controls.autoRotate; controls.autoRotateSpeed = 2.0; b.classList.toggle('on', controls.autoRotate); }
-  if (b.id === 'reset') { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); controls.update(); TURN.yaw = Math.round(yawNow / (Math.PI * 2)) * Math.PI * 2; TURN.vel = 0; }
   if (b.id === 'tune') $('tuner').classList.toggle('open');
-  if (b.id === 'face') { camera.position.set(0.08, 1.6, 0.55); controls.target.set(0, 1.585, 0); controls.update(); }
-  if (b.id === 'qual') { userQuality = true; applyQuality(quality === 'lite' ? 'hd' : 'lite'); }
+  if (b.id === 'resetall') resetAll();
+  if (b.id === 'pipflip') flipCamera();
+  if (b.id === 'pipmin' || b.id === 'pipmin2') pipMin(!PIP.min);
+  if (b.id === 'memclear') { if (BRAIN) BRAIN.clearMemory(); updateMemSum(); bubble('Memory cleared.'); }
+  if (b.id === 'llmsave' && BRAIN) {
+    const k = $('llmkey').value.trim(), o = {endpoint: $('llmendpoint').value.trim() || 'https://api.groq.com/openai/v1/chat/completions', model: $('llmmodel').value.trim() || 'openai/gpt-oss-20b'};
+    if (k && !k.startsWith('••')) o.key = k; BRAIN.setLLM(o); CHAT.autoSee = $('autosee').checked;
+    try { localStorage.setItem('nova.autoSee', CHAT.autoSee ? '1' : '0'); localStorage.removeItem('nova.groqKey'); } catch (e) {}
+    $('llmkey').value = BRAIN.llm.key ? '••••••••' + BRAIN.llm.key.slice(-4) : ''; bubble(aiReady() ? 'Brain upgraded — model connected.' : 'Saved. Using my built-in brain.');
+  }
+  if (b.id === 'llmclear' && BRAIN) { BRAIN.clearLLM(); CHAT.key = ''; try { localStorage.removeItem('nova.groqKey'); } catch (e) {} $('llmkey').value = ''; bubble('Key removed. Using my built-in brain.'); }
 });
+$('autosee').addEventListener('change', e => { CHAT.autoSee = e.target.checked; try { localStorage.setItem('nova.autoSee', CHAT.autoSee ? '1' : '0'); } catch (er) {} });
+// keyboard: M menu, O Observer, hold Space to talk (not while typing)
+const typing = e => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable;
+addEventListener('keydown', e => {
+  if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || document.body.classList.contains('menu')) return;
+  if (e.key === 'm' || e.key === 'M') { e.preventDefault(); drawer(); }
+  else if (e.key === 'o' || e.key === 'O') { e.preventDefault(); if (MODE.ar === 'observer') stopObserver(); else startObserver(); }
+  else if (e.code === 'Space' && !e.repeat && !e.target.closest('button,summary')) { e.preventDefault(); if (!CHAT.open) openChat(true); if (CHAT.mode === 'chat') setChatMode('both'); chatMic(true); PTT.on = true; }
+  else if (e.key === 'Escape' && !$('drawer').hidden) drawer(false);
+});
+const PTT = {on: false};
+addEventListener('keyup', e => { if (e.code === 'Space' && PTT.on) { PTT.on = false; setTimeout(() => chatMic(false), 600); } });
 renderer.domElement.addEventListener('pointerdown', () => { $('hint').style.opacity = 0; }, {once: true});
 const toNDC = e => { const r = cv.getBoundingClientRect(); return new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); };
 addEventListener('pointermove', e => { if (e.target === cv && !TURN.drag) { GAZE.ndc.copy(toNDC(e)); GAZE.t = performance.now() / 1000; } });
@@ -1581,7 +1743,10 @@ addEventListener('keydown', e => { const m = {1: 'speak', 2: 'think', 3: 'listen
 const fontsReady = document.fonts ? Promise.race([Promise.all([document.fonts.load('800 40px Orbitron'), document.fonts.load('700 40px "Noto Sans JP"', '未来')]), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve();
 await fontsReady.catch(() => {});
 buildSigns(); applyQuality(Math.min(innerWidth, innerHeight) < 700 ? 'lite' : 'hd'); setLoad(''); document.body.classList.add('ready');
-setMood('flirty', false); setOutfit('latex', false); showMenu(true);
+{ let sv = null; try { sv = JSON.parse(localStorage.getItem('nova.moodctl') || 'null'); } catch (e) {}
+  if (sv && sv.auto === false && MOODS[sv.mood] && sv.mood !== 'lingerie') setMood(sv.mood, false);   // keep a locked mood across visits
+  else { setMood('flirty', false, 'auto'); setMood('auto', false); } }                                 // default: Auto
+setOutfit('latex', false); showMenu(true);
 renderer.setAnimationLoop(frame);
 })();
 }
