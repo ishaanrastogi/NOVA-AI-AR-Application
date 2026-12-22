@@ -14,9 +14,9 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=20';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=20';
-import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=20';
+import {NovaBrain} from './src/ai/novaBrain.js?v=21';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=21';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=21';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -139,7 +139,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=20').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=21').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -555,12 +555,12 @@ const POSES = {
 // facial expressions as blends of the 12 morph targets (ARKit-style building blocks)
 const EXPRS = {
   idle:   {smile: 0.22, squint: 0.05},
-  best:   {smile: 1.0, upperLipUp: 0.55, squint: 0.55, jawOpen: 0.13, browUp: 0.12, mouthWide: 0.15},
+  best:   {soft: 1.0, smile: 0.1, squint: 0.35, eyeSqL: 0.2, eyeSqR: 0.2, jawOpen: 0, browUp: 0.12},
   speak:  {smile: 0.55, talk: 1},
   think:  {smile: 0.06, browDown: 0.35, browUp: 0.15, kiss: 0.28, lookUp: 1},
   // moods use the asymmetric ARKit keys too: smirk (left smile), outer-brow raise, per-eye squint, frown, pucker, sneer
   flirty: {smile: 0.42, smirk: 0.5, squint: 0.3, eyeSqL: 0.45, eyeSqR: 0.25, browOuterL: 0.65, browUp: 0.08, jawOpen: 0.03, pucker: 0.05, mood: 'flirty'},
-  happy:  {smile: 1.0, upperLipUp: 0.7, mouthWide: 0.3, squint: 0.55, eyeSqL: 0.3, eyeSqR: 0.3, jawOpen: 0.2, browUp: 0.35, browOuterL: 0.3, browOuterR: 0.3, eyeWide: 0.15, mood: 'happy'},
+  happy:  {soft: 1.0, smile: 0.08, squint: 0.24, eyeSqL: 0.12, eyeSqR: 0.12, jawOpen: 0, browUp: 0.12, browOuterL: 0.1, browOuterR: 0.1, mood: 'happy'},   // warm, natural smile: lifted corners, smiling eyes
   sad:    {smile: 0.0, browUp: 0.95, frown: 0.75, lids: 0.22, lookDown: 1, pucker: 0.1, browOuterL: 0, mood: 'sad'},
   seduced:{smile: 0.25, smirk: 0.32, squint: 0.15, eyeSqL: 0.2, eyeSqR: 0.2, lids: 0.45, browOuterR: 0.25, jawOpen: 0.09, mood: 'seduced'},
   empathy:{smile: 0.2, browUp: 0.35, squint: 0.12, eyeSqL: 0.1, eyeSqR: 0.1, lids: 0.06, mood: 'empathy'},
@@ -704,7 +704,7 @@ function animLayer(t, dt) {
 const cur = {spine: V3(), chest: V3(), head: V3(), look: V3()};
 let phonesS = 0;
 const face = {blink: 0, blinkPh: -1, blinkT: 2, talk: 0, talkT: 0, talkTarget: 0, smile: 0.5, jaw: 0, squint: 0, kiss: 0, browUp: 0, eyeX: 0, eyeY: 0};
-function W_s(k) { const a = Math.min(1, k * 2); face.w.smile = Math.max(face.w.smile || 0, 0.8 * a); face.w.squint = Math.max(face.w.squint || 0, 0.35 * a); }
+function W_s(k) { const a = Math.min(1, k * 2); face.w.soft = Math.max(face.w.soft || 0, 0.9 * a); face.w.smile = Math.max(face.w.smile || 0, 0.08 * a); face.w.squint = Math.max(face.w.squint || 0, 0.28 * a); }
 function animate(t, dt) {
   const k = 1 - Math.exp(-dt * 6);
   const MO = MOODS[MOOD.name].pose;
@@ -768,24 +768,32 @@ function animate(t, dt) {
   face.talk += (face.talkTarget - face.talk) * Math.min(1, dt * 16);
   face.w = face.w || {};
   const kr = Math.min(1, dt * 5);
-  for (const m of ['smile', 'jawOpen', 'squint', 'kiss', 'browUp', 'browDown', 'upperLipUp', 'lowerLipDown', 'mouthWide', 'eyesWide', 'lids', 'smirk', 'eyeSqL', 'eyeSqR', 'browOuterL', 'browOuterR', 'frown', 'pucker', 'eyeWide']) face.w[m] = (face.w[m] || 0) + ((F[m] || 0) - (face.w[m] || 0)) * kr;
+  for (const m of ['smile', 'jawOpen', 'squint', 'kiss', 'browUp', 'browDown', 'upperLipUp', 'lowerLipDown', 'mouthWide', 'eyesWide', 'lids', 'smirk', 'eyeSqL', 'eyeSqR', 'browOuterL', 'browOuterR', 'frown', 'pucker', 'eyeWide', 'soft']) face.w[m] = (face.w[m] || 0) + ((F[m] || 0) - (face.w[m] || 0)) * kr;
   if (face.pokeT > 0) { face.pokeT -= dt; W_s(face.pokeT); }
   const BRATE = {flirty: 1, happy: 1.3, sad: 0.68, seduced: 0.85, empathy: 0.92, sympathy: 0.78, lingerie: 0.9}[F.mood] || 1;
   face.bph = (face.bph || 0) + dt * 1.53 * BRATE;
+  { const w = face.w, sm = Math.max(w.smile || 0, 0);          // composure clamp
+    w.smile = Math.min(sm, 0.8); w.smirk = Math.min(w.smirk || 0, 0.55, 0.95 - w.smile);
+    w.mouthWide = Math.min(w.mouthWide || 0, Math.max(0, 0.5 - w.smile * 0.55));
+    w.upperLipUp = Math.min(w.upperLipUp || 0, 0.3 - w.smile * 0.12);
+    w.jawOpen = Math.min(w.jawOpen || 0, 0.12); w.lids = Math.min(w.lids || 0, 0.5); }
   const W_ = face.w, breath = Math.sin(face.bph) * 0.5 + 0.5;
   setFace('smile', W_.smile); setFace('squint', W_.squint); setMorph('browDown', W_.browDown); setMorph('mouthWide', W_.mouthWide); setMorph('eyesWide', W_.eyesWide);
   setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.015 * EXPRESSION.breathing));
   setFace('kiss', W_.kiss + ((F.talk || SPEECH.on) ? Math.max(0, Math.sin(t * 5.3)) * face.talk * 0.6 : 0)); setFace('browUp', W_.browUp + face.talk * 0.15);
-  setMorph('upperLipUp', W_.upperLipUp + face.talk * 0.4); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3);
+  setMorph('upperLipUp', Math.min(0.42, W_.upperLipUp + face.talk * (0.4 - W_.smile * 0.25))); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3);
   if (W_.smirk) setMorph('mouthSmileLeft', clamp(W_.smile + W_.smirk, 0, 1));
   // layered asymmetric channels
   const flirtPulse = F.mood === 'flirty' ? Math.pow(Math.max(0, Math.sin(t * 1.55)), 10) : 0;      // brief lip-bite / pucker pulse
   setMorph('mouthPucker', clamp(W_.pucker + flirtPulse * 0.45, 0, 1)); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3 - flirtPulse * 0.1);
+  setMorph('smileSoft', Math.min(1, W_.soft || 0));
+  { const open = Math.max(0, (W_.jawOpen || 0) - 0.04) + face.talk * 1.4 + (F.mood === 'seduced' ? breath * 0.05 : 0) + (W_.upperLipUp || 0) * 0.6 + (W_.pucker || 0) * 0.5;   // lips sealed at rest,
+    face.mclose = (face.mclose ?? 0.9) + ((0.9 * (1 - Math.min(1, open * 7))) - (face.mclose ?? 0.9)) * Math.min(1, dt * 14); setMorph('mouthClose', face.mclose); }   // relaxed smoothly when she talks
   setMorph('browOuterUpLeft', W_.browOuterL); setMorph('browOuterUpRight', W_.browOuterR);
   setMorph('eyeSquintLeft', W_.eyeSqL); setMorph('eyeSquintRight', W_.eyeSqR);
   setMorph('mouthFrownLeft', W_.frown); setMorph('mouthFrownRight', W_.frown * 0.9);
   setMorph('eyeWideLeft', W_.eyeWide); setMorph('eyeWideRight', W_.eyeWide);
-  const nostril = breath * 0.07 * EXPRESSION.breathing;                                            // breathing nostril flare
+  const nostril = breath * 0.07 * EXPRESSION.breathing * (1 - Math.min(1, W_.smile * 1.2 + (W_.soft || 0) * 0.8));                                            // breathing nostril flare
   setMorph('noseSneerLeft', nostril); setMorph('noseSneerRight', nostril);
   if (F.mood === 'seduced') setMorph('jawOpen', Math.min(1, W_.jawOpen + face.talk + breath * 0.05));  // slow parted-lip breath
   faceLight.color.lerp(C(F.mood === 'seduced' ? '#ffb4b8' : '#fff4f8'), Math.min(1, dt));            // warmer blush response
