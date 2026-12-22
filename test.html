@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07051a">
+<meta name="description" content="NOVA, a goth cyberpunk AI companion in augmented reality.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NOVA">
+<meta name="application-name" content="NOVA">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>NOVA AI · AR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./styles.css?v=5">
+</head>
+<body data-mood="flirty">
+<video id="cam" playsinline muted autoplay></video>
+<div id="stage"></div>
+<div id="overlay">
+  <header>
+    <h1>NOVA<small>Goth · Cyber · AI</small></h1>
+    <div class="status"><span id="load">Loading NOVA…</span><span id="detect"></span></div>
+  </header>
+  <div id="presence" aria-label="What NOVA can sense">
+    <button id="pmic" class="pchip" data-state="off" aria-pressed="false" title="Tap to let NOVA listen"><span class="pdot" aria-hidden="true"></span><span class="pico" aria-hidden="true">🎙</span><span class="ptxt">Mic off</span></button>
+    <button id="pcam" class="pchip" data-state="off" aria-pressed="false" title="Tap to let NOVA see you (Observer)"><span class="pdot" aria-hidden="true"></span><span class="pico" aria-hidden="true">📷</span><span class="ptxt">Camera off</span></button>
+  </div>
+  <div id="pannounce" class="sr" role="status" aria-live="polite"></div>
+  <div id="bubble" role="status" aria-live="polite"></div>
+  <div id="hint">Drag to spin · Tap her hair or chains · Pinch to zoom</div>
+  <section id="menu" aria-label="Main menu" aria-hidden="false">
+    <div class="menu-card">
+      <p class="kicker">Goth · Cyber · AI companion</p>
+      <h2>NOVA</h2>
+      <p class="tag">Your intelligence, our purpose</p>
+      <div class="start">
+        <button data-start="camera" class="primary">Start AR camera</button>
+        <button data-start="xr" id="startxr" class="primary alt" hidden>Full AR (place on floor)</button>
+        <button data-start="observer" class="primary alt">Observer mode (she watches &amp; listens)</button>
+        <button data-start="chat" class="primary chatstart">Chat with NOVA (text &amp; voice)</button>
+        <button data-start="studio" class="ghost">Studio mode</button>
+      </div>
+      <div class="menu-tools">
+        <button id="menuvoice" class="tool">Voice: off</button>
+        <button id="installbtn" class="tool install" hidden>Install app</button>
+      </div>
+      <details class="help">
+        <summary>How it works</summary>
+        <p>AR camera uses your rear camera. Observer mode uses your front camera and microphone: wave, smile, or say “Hello NOVA”, and allow access when asked. NOVA spots objects around you and comments on them. Drag to spin her, tap her hair or chains.</p>
+        <p id="installhelp">To install: in Chrome, open the menu (three dots) and choose “Install app” or “Add to Home screen”.</p>
+      </details>
+    </div>
+  </section>
+  <aside id="tuner" aria-label="Physics settings"></aside>
+  <section id="chat" aria-label="Chat with NOVA" hidden>
+    <div class="chat-head">
+      <strong>Chat with NOVA</strong>
+      <div class="seg chat-mode" role="group" aria-label="Interaction mode"><button data-imode="chat">Chat</button><button data-imode="both" class="on">Voice + Chat</button><button data-imode="voice">Voice only</button></div>
+      <button id="chatclose" class="tool" aria-label="Close chat">Close</button>
+    </div>
+    <div id="chatlog" role="log" aria-live="polite" aria-label="Conversation"></div>
+    <form id="chatform" autocomplete="off">
+      <label for="chatinput" class="sr">Message</label>
+      <input id="chatinput" placeholder="Message NOVA… e.g. “do a backflip”" enterkeyhint="send">
+      <button id="chatmic" type="button" class="tool" aria-pressed="false" aria-label="Talk with microphone">Mic</button>
+      <button type="submit" class="send">Send</button>
+    </form>
+    <div id="voicebig">
+      <button id="voicemic" type="button" aria-pressed="false">Tap to talk</button>
+      <p id="voicestatus" aria-live="polite">Tap the button and talk to NOVA.</p>
+    </div>
+  </section>
+  <nav id="poses" aria-label="NOVA controls">
+    <button id="drawerbtn" class="tool fab" aria-expanded="false" aria-controls="drawer" title="Menu (M)">Menu</button>
+    <span class="moodnow fabmood" aria-live="polite">Auto · Flirty</span>
+  </nav>
+  <div id="pip" hidden tabindex="0" aria-label="Your camera preview. Drag, or use arrow keys to move it to a corner.">
+    <div class="pipvid"></div>
+    <div class="pipctl"><button id="pipflip" class="pipbtn" aria-label="Flip camera">Flip</button><button id="pipmin" class="pipbtn" aria-pressed="false" aria-label="Hide your camera preview">Hide</button></div>
+  </div>
+  <aside id="drawer" aria-label="Master menu" hidden>
+    <div class="drawer-head"><strong>NOVA</strong><span class="moodnow" aria-live="polite">Auto · Flirty</span><button id="drawerclose" class="tool" aria-label="Close menu">Close</button></div>
+    <details class="sec" open><summary>Interaction &amp; Brain</summary>
+      <p class="label">Mood control</p>
+      <div class="seg two" role="group" aria-label="Mood control"><button data-mctl="auto" class="on" aria-pressed="true">Auto (reads your mood)</button><button data-mctl="manual" aria-pressed="false">Manual override</button></div>
+      <p class="label">Interaction mode</p>
+      <div class="seg three" role="group" aria-label="Interaction mode"><button data-imode="chat" aria-pressed="false">Chat</button><button data-imode="both" class="on" aria-pressed="true">Voice + Chat</button><button data-imode="voice" aria-pressed="false">Voice only</button></div>
+      <button id="chatbtn" class="tool wide" aria-controls="chat">Open conversation</button>
+      <p class="label">Brain</p>
+      <p class="note">NOVA works offline with her built-in brain. To upgrade her, add any OpenAI-compatible endpoint (for example Groq) and your own key. The key stays in this browser and is sent only to that endpoint.</p>
+      <label for="llmendpoint">Endpoint</label><input id="llmendpoint" spellcheck="false" autocomplete="off" placeholder="https://api.groq.com/openai/v1/chat/completions">
+      <label for="llmkey">API key (optional for a local endpoint)</label><input id="llmkey" type="password" spellcheck="false" autocomplete="off" placeholder="gsk_…">
+      <label for="llmmodel">Model</label><input id="llmmodel" spellcheck="false" autocomplete="off" list="llmmodels" placeholder="openai/gpt-oss-20b"><datalist id="llmmodels"><option value="openai/gpt-oss-20b"><option value="openai/gpt-oss-120b"><option value="llama3.1"></datalist>
+      <label class="chk"><input type="checkbox" id="autosee" checked> Let NOVA comment on what her camera sees</label>
+      <div class="row"><button id="llmsave" class="tool">Save brain settings</button><button id="llmclear" class="tool">Remove key</button></div>
+      <p class="label">Memory</p>
+      <p class="note" id="memsum">Nothing remembered yet.</p>
+      <button id="memclear" class="tool wide">Clear memory</button>
+    </details>
+    <details class="sec"><summary>Voice &amp; Audio</summary>
+      <p class="label">Voice engine</p>
+      <div class="seg" role="group" aria-label="Voice engine"><button data-veng="auto" class="on" aria-pressed="true">Auto (best available)</button><button data-veng="eleven" aria-pressed="false">ElevenLabs</button><button data-veng="openai" aria-pressed="false">OpenAI</button><button data-veng="browser" aria-pressed="false">Device voice</button></div>
+      <p class="note" id="vnow">Speaking with: device voice</p>
+      <p class="label">Accent</p>
+      <div class="seg" role="group" aria-label="Accent"><button data-vacc="auto" class="on" aria-pressed="true">Auto-match you</button><button data-vacc="us" aria-pressed="false">American (warm)</button><button data-vacc="in" aria-pressed="false">Indian English (natural)</button><button data-vacc="uk" aria-pressed="false">British (natural)</button></div>
+      <label for="vdevice">Device voice (no key needed)</label><select id="vdevice"><option value="">Pick the most natural automatically</option></select>
+      <p class="label">ElevenLabs (most human)</p>
+      <label for="elkey">ElevenLabs API key</label><input id="elkey" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…">
+      <label for="elus">Voice ID for American English</label><input id="elus" autocomplete="off" spellcheck="false" placeholder="from your ElevenLabs Voice Library">
+      <label for="elin">Voice ID for Indian English</label><input id="elin" autocomplete="off" spellcheck="false" placeholder="optional — an Indian-accent voice">
+      <p class="label">OpenAI speech</p>
+      <label for="oakey">OpenAI API key</label><input id="oakey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+      <label for="oavoice">OpenAI voice</label><select id="oavoice"><option value="nova">Nova</option><option value="shimmer">Shimmer</option><option value="coral">Coral</option><option value="sage">Sage</option><option value="alloy">Alloy</option></select>
+      <p class="note">Keys stay in this browser on this device and are sent only to that company.</p>
+      <div class="row"><button id="vsave" class="tool">Save voice settings</button><button id="vtest" class="tool">Test voice</button></div>
+      <button id="vclear" class="tool wide">Remove voice keys</button>
+    </details>
+    <details class="sec"><summary>Mood Control</summary>
+      <div class="seg seg-moods" role="group" aria-label="Mood">
+        <button data-mood="auto" class="on" aria-pressed="true">Auto</button>
+        <button data-mood="flirty" aria-pressed="false">Flirty</button>
+        <button data-mood="happy" aria-pressed="false">Happy</button>
+        <button data-mood="sad" aria-pressed="false">Sad</button>
+        <button data-mood="empathy" aria-pressed="false">Empathy</button>
+        <button data-mood="sympathy" aria-pressed="false">Sympathy</button>
+        <button data-mood="seduced" aria-pressed="false">Seduced</button>
+        <button data-mood="lingerie" aria-pressed="false">Lingerie Mode</button>
+      </div>
+      <p class="note">Picking a mood locks it (manual override). Pick Auto to let NOVA follow your mood again.</p>
+    </details>
+    <details class="sec"><summary>Appearance &amp; Outfits</summary>
+      <p class="label" id="bodyhead">Body · <span class="physnow">Slim</span></p>
+      <div class="seg three" role="group" aria-label="Physique"><button data-physique="slim" class="on" aria-pressed="true">Slim</button><button data-physique="athletic" aria-pressed="false">Athletic</button><button data-physique="skinny" aria-pressed="false">Skinny</button></div>
+      <label class="slider"><span>Bust <output>100%</output></span><input type="range" data-body="bust" min="0.85" max="1.10" step="0.01" value="1"></label>
+      <label class="slider"><span>Hips &amp; glutes <output>100%</output></span><input type="range" data-body="hips" min="0.85" max="1.10" step="0.01" value="1"></label>
+      <label class="slider"><span>Thighs <output>100%</output></span><input type="range" data-body="thighs" min="0.80" max="1.25" step="0.01" value="1"></label>
+      <label class="slider"><span>Height <output>175 cm</output></span><input type="range" data-body="height" min="155" max="182" step="1" value="175"></label>
+      <p class="label">Hair length</p>
+      <div class="seg three" role="group" aria-label="Hair length"><button data-hairlen="0" aria-pressed="false">Short bob</button><button data-hairlen="1" class="on" aria-pressed="true">Collarbone lob</button><button data-hairlen="2" aria-pressed="false">Long</button></div>
+      <button id="bodyreset" class="tool wide">Reset proportions</button>
+      <div class="look-sub" aria-hidden="true">Eye colour</div>
+      <div class="seg hairs eyes" role="group" aria-label="Eye colour">
+        <button data-eye="espresso" aria-label="Espresso brown" title="Espresso brown" class="on" aria-pressed="true"><span class="sw" style="background:#3b2414"></span><span class="lbl">Espresso brown</span></button>
+        <button data-eye="honey" aria-label="Warm honey" title="Warm honey" aria-pressed="false"><span class="sw" style="background:#a8681f"></span><span class="lbl">Warm honey</span></button>
+        <button data-eye="hazel" aria-label="Hazel green" title="Hazel green" aria-pressed="false"><span class="sw" style="background:#6b6a2a"></span><span class="lbl">Hazel green</span></button>
+        <button data-eye="ice" aria-label="Ice blue" title="Ice blue" aria-pressed="false"><span class="sw" style="background:#7fb6d9"></span><span class="lbl">Ice blue</span></button>
+        <button data-eye="emerald" aria-label="Emerald" title="Emerald" aria-pressed="false"><span class="sw" style="background:#1f8a5a"></span><span class="lbl">Emerald</span></button>
+        <button data-eye="violet" aria-label="Violet" title="Violet" aria-pressed="false"><span class="sw" style="background:#7a4bc4"></span><span class="lbl">Violet</span></button>
+        <button data-eye="obsidian" aria-label="Obsidian" title="Obsidian" aria-pressed="false"><span class="sw" style="background:#141014"></span><span class="lbl">Obsidian</span></button>
+        <label class="custom"><span class="lbl">Custom</span><input class="eyecustom" type="color" value="#3b2414" aria-label="Custom eye colour"></label>
+      </div>
+      <div class="otabs" role="group" aria-label="Outfit collection">
+        <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
+        <button data-otab="summer" aria-pressed="false">Summer</button>
+        <button data-otab="party" aria-pressed="false">Party</button>
+        <button data-otab="lingerie" aria-pressed="false">Lingerie</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="signature" role="group" aria-label="Signature outfits">
+        <button data-outfit="latex" class="on">Latex set</button>
+        <button data-outfit="qipao">Qipao</button>
+        <button data-outfit="gown">Backless gown</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="summer" role="group" aria-label="Summer outfits" hidden>
+        <button data-outfit="bikini">Summer bikini</button>
+        <button data-outfit="denim">Denim &amp; tank</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="party" role="group" aria-label="Party outfits" hidden>
+        <button data-outfit="bodycon">Ruched bodycon</button>
+        <button data-outfit="satin">Satin cowl slip</button>
+        <button data-outfit="cutout">One-shoulder cutout</button>
+        <button data-outfit="lace">Lace &amp; sheer</button>
+        <button data-outfit="sequin">Sequin &amp; feathers</button>
+      </div>
+      <div class="seg seg-outfits ogroup" data-group="lingerie" role="group" aria-label="Lingerie outfits" hidden>
+        <button data-outfit="lingerie">Lace &amp; strappy set</button>
+      </div>
+      <div class="seg tints" role="group" aria-label="Bodycon colour" hidden>
+        <button data-tint="obsidian" class="on">Obsidian</button>
+        <button data-tint="emerald">Emerald</button>
+        <button data-tint="ruby">Ruby</button>
+        <button data-tint="charcoal">Metallic charcoal</button>
+      </div>
+      <div class="look-sub" aria-hidden="true">Hair colour</div>
+      <div class="seg hairs" role="group" aria-label="Hair colour">
+        <button data-hair="jet" aria-label="Jet black" title="Jet black" class="on" aria-pressed="true"><span class="sw" style="background:#0d0b10"></span><span class="lbl">Jet black</span></button>
+        <button data-hair="midnight" aria-label="Midnight blue-black" title="Midnight blue-black" aria-pressed="false"><span class="sw" style="background:#101a33"></span><span class="lbl">Midnight blue-black</span></button>
+        <button data-hair="wine" aria-label="Crimson wine" title="Crimson wine" aria-pressed="false"><span class="sw" style="background:#5c0f1f"></span><span class="lbl">Crimson wine</span></button>
+        <button data-hair="platinum" aria-label="Platinum ash" title="Platinum ash" aria-pressed="false"><span class="sw" style="background:#c9c6c2"></span><span class="lbl">Platinum ash</span></button>
+        <button data-hair="violet" aria-label="Electric violet" title="Electric violet" aria-pressed="false"><span class="sw" style="background:#4b1d8f"></span><span class="lbl">Electric violet</span></button>
+        <button data-hair="chestnut" aria-label="Chestnut brown" title="Chestnut brown" aria-pressed="false"><span class="sw" style="background:#3b2216"></span><span class="lbl">Chestnut brown</span></button>
+        <label class="custom"><span class="lbl">Custom</span><input class="haircustom" type="color" value="#0d0b10" aria-label="Custom hair colour"></label>
+      </div>
+    </details>
+    <details class="sec"><summary>Movement &amp; Observer</summary>
+      <p class="label">Movement</p>
+      <div class="seg moves" role="group" aria-label="Movement mode">
+        <button data-move="twirl" aria-pressed="false">Twirl</button>
+        <button data-move="hiprhythm" aria-pressed="false">Hip Rhythm</button>
+        <button data-move="closesway" aria-pressed="false">Close Sway</button>
+        <button data-move="stresstest" aria-pressed="false">Motion Stress Test</button>
+        <button data-move="playful" aria-pressed="false">Playful</button>
+        <button data-move="idle" class="on" aria-pressed="true">Idle / Stop</button>
+      </div>
+      <p class="label">Camera &amp; Observer</p>
+      <div class="seg two">
+        <button class="tool" id="observe" title="Observer (O)">Observer mode</button>
+        <button class="tool" id="arcam">AR camera</button>
+        <button class="tool" id="flip">Flip camera</button>
+        <button class="tool" id="pipmin2">Hide / show preview</button>
+        <button class="tool" id="listen">Mic: off</button>
+        <button class="tool" id="voice">Voice: off</button>
+      </div>
+      <span id="xrslot"></span>
+    </details>
+    <details class="sec"><summary>Physics &amp; Calibration</summary>
+      <label class="slider"><span>Chest stiffness / bounce</span><input type="range" data-phys="chest" min="0" max="1" step="0.05" value="1"></label>
+      <label class="slider"><span>Thigh / hip bounce</span><input type="range" data-phys="hips" min="0" max="1" step="0.05" value="1"></label>
+      <label class="slider"><span>Hair flow</span><input type="range" data-phys="hair" min="0" max="1.5" step="0.05" value="1"></label>
+      <label class="slider"><span>Cloth flow</span><input type="range" data-phys="cloth" min="0" max="1.5" step="0.05" value="1"></label>
+      <label class="slider"><span>Lighting cycle speed</span><input type="range" class="lightspeed" min="0.2" max="3" step="0.1" value="1"></label>
+      <div class="seg two" role="group" aria-label="Flirty mood lighting"><button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button><button data-light="lock" aria-pressed="false">Lock colour</button></div>
+      <div class="row"><button class="tool" id="tune">Advanced tuning</button><button class="tool" id="menubtn">Start screen</button></div>
+      <button class="tool wide" id="gobody">Body &amp; appearance…</button>
+      <button class="tool wide danger" id="resetall">Reset all</button>
+      <p class="note">Shortcuts: M menu · O Observer · hold Space to talk.</p>
+    </details>
+  </aside>
+</div>
+<script type="importmap">{"imports":{"three":"/nm/three/build/three.module.js","three/addons/":"/nm/three/examples/jsm/","lil-gui":"/nm/lil-gui/dist/lil-gui.esm.min.js"}}</script>
+<script type="module" src="./app.js?v=5"></script>
+</body>
+</html>

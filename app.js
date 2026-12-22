@@ -14,10 +14,10 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=22';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=22';
-import {NovaVoice} from './src/audio/novaVoice.js?v=22';
-import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=22';
+import {NovaBrain} from './src/ai/novaBrain.js?v=23';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=23';
+import {NovaVoice} from './src/audio/novaVoice.js?v=23';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=23';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -140,7 +140,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=22').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=23').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -811,6 +811,7 @@ function animate(t, dt) {
   face.eyeX += (ex2 - face.eyeX) * Math.min(1, dt * 10); face.eyeY += (ey - face.eyeY) * Math.min(1, dt * 10);
   for (const n of ['L', 'R']) { EYE[n].updateMatrixWorld(); worldRotate(EYE[n], -face.eyeY, face.eyeX, 0); }
   if (MOODENG) MOODENG.update(dt);
+  bodyTick(dt);
   root.updateMatrixWorld(true);
   for (const sp of SPRINGS) sp.update(dt);
   root.updateMatrixWorld(true);
@@ -1243,7 +1244,7 @@ function loadParty() {
       m.userData.outfit = tag;
       partyMaterial(m);
     }
-    root.updateMatrixWorld(true); PARTY.state = 'ready'; return add;
+    root.updateMatrixWorld(true); PARTY.state = 'ready'; bodyMeshes(); applyBody(); return add;
   }).catch(e => { PARTY.state = 'none'; PARTY.promise = null; throw e; });
   return PARTY.promise;
 }
@@ -1673,6 +1674,71 @@ if (MOODENG) MOODENG.on(ev => {
   }
 });
 
+/* =================================================================== body & appearance customizer */
+const BODY_KEYS = ['bodyBustUp', 'bodyBustDown', 'bodyHipsUp', 'bodyHipsDown', 'bodyThighsUp', 'bodyThighsDown', 'bodyAthletic', 'bodySkinny', 'hairShort', 'hairLong'];
+const PHYSIQUE = {slim: {athletic: 0, skinny: 0}, athletic: {athletic: 1, skinny: 0}, skinny: {athletic: 0, skinny: 1}};
+const BODY_DEF = {bust: 1, hips: 1, thighs: 1, height: 175, hair: 1, physique: 'slim', eye: 'espresso', eyeHex: '#3b2414'};
+const BODY = {...BODY_DEF, cur: {athletic: 0, skinny: 0, hair: 1}, meshes: [], custom: false};
+try { Object.assign(BODY, JSON.parse(localStorage.getItem('nova.body') || '{}')); } catch (e) {}
+BODY.cur = {...(PHYSIQUE[BODY.physique] || PHYSIQUE.slim), hair: BODY.hair};
+function bodyMeshes() { const out = []; root.traverse(o => { if (o.isMesh && o.morphTargetDictionary && BODY_KEYS.some(k => k in o.morphTargetDictionary)) out.push(o); }); BODY.meshes = out; return out; }
+function saveBody() { try { const {meshes, cur, custom, ...keep} = BODY; localStorage.setItem('nova.body', JSON.stringify(keep)); } catch (e) {} }
+function bodyWeights() {
+  const up = (v, max) => Math.max(0, (v - 1) / (max - 1)), dn = (v, min) => Math.max(0, (1 - v) / (1 - min));
+  const h = BODY.cur.hair;   // 0 short bob · 1 collarbone lob · 2 long
+  return {bodyBustUp: up(BODY.bust, 1.10), bodyBustDown: dn(BODY.bust, 0.85), bodyHipsUp: up(BODY.hips, 1.10), bodyHipsDown: dn(BODY.hips, 0.85),
+    bodyThighsUp: up(BODY.thighs, 1.25), bodyThighsDown: dn(BODY.thighs, 0.80), bodyAthletic: BODY.cur.athletic, bodySkinny: BODY.cur.skinny,
+    hairShort: Math.max(0, 1 - h), hairLong: Math.max(0, h - 1)};
+}
+function applyBody() {
+  const W = bodyWeights();
+  for (const m of BODY.meshes.length ? BODY.meshes : bodyMeshes()) for (const k in W) { const i = m.morphTargetDictionary[k]; if (i !== undefined) m.morphTargetInfluences[i] = W[k]; }
+  const s = BODY.height / 175; root.scale.setScalar(s);            // origin sits at her soles, so the feet stay on the floor
+  HOME.target.y = 1.0 * s; HOME.pos.y = 1.3 * s;
+  // physics grounded in the new build: bust springs follow size, athletic is firmer, skinny a little lighter
+  PHYS.body.stiff = 1 + 0.15 * BODY.cur.athletic - 0.08 * BODY.cur.skinny;
+  for (const sp of SPRINGS) if (sp.mid) sp.gain = 1 / (0.9 + 0.1 * BODY.bust);
+  if (skinMat && skinMat.normalScale) skinMat.normalScale.setScalar(0.7 + 0.15 * BODY.cur.athletic);
+}
+let bodyAnim = null;
+function setPhysique(p) {
+  if (!PHYSIQUE[p]) return; BODY.physique = p; BODY.custom = false; bodyRetarget(); saveBody(); bodyUI();
+}
+function bodyRetarget() { bodyAnim = {from: {...BODY.cur}, to: {...PHYSIQUE[BODY.physique], hair: BODY.hair}, t: 0}; }   // one blend toward the combined target, so overlapping picks never cancel each other
+function setHairLength(v) { BODY.hair = v; bodyRetarget(); saveBody(); bodyUI(); }
+function bodyTick(dt) {   // 0.35 s cubic blend between builds / hair lengths
+  if (!bodyAnim) return; bodyAnim.t = Math.min(1, bodyAnim.t + dt / 0.35); const e = easeInOutCubic(bodyAnim.t);
+  for (const k of ['athletic', 'skinny', 'hair']) if (k in bodyAnim.to) BODY.cur[k] = bodyAnim.from[k] + (bodyAnim.to[k] - bodyAnim.from[k]) * e;
+  applyBody(); if (bodyAnim.t >= 1) bodyAnim = null;
+}
+function setBodySlider(k, v) { BODY[k] = v; if (k !== 'height') BODY.custom = true; applyBody(); saveBody(); bodyUI(); }
+function resetBody() { Object.assign(BODY, {bust: 1, hips: 1, thighs: 1, height: 175}); setPhysique('slim'); setHairLength(1); applyBody(); saveBody(); bodyUI(); }
+const EYE_PRESETS = {espresso: ['Espresso brown', '#3b2414'], honey: ['Warm honey', '#a8681f'], hazel: ['Hazel green', '#6b6a2a'], ice: ['Ice blue', '#7fb6d9'], emerald: ['Emerald', '#1f8a5a'], violet: ['Violet', '#7a4bc4'], obsidian: ['Obsidian', '#141014']};
+const EYEMAT = {u: null};
+if (meshes.Eyes) {   // only the masked iris is tinted; sclera, limbal ring, stroma fibres and the wet cornea stay untouched
+  const em = meshes.Eyes.material, gray = HAIR_TL.load('./assets/eye_iris_gray.png'), mask = HAIR_TL.load('./assets/eye_iris_mask.png');
+  gray.flipY = false; gray.colorSpace = T.SRGBColorSpace; mask.flipY = false; mask.colorSpace = T.NoColorSpace;
+  em.map = gray; EYEMAT.u = {irisTint: {value: C(BODY.eyeHex || '#3b2414')}, irisMask: {value: mask}};
+  const base = em.onBeforeCompile;
+  em.onBeforeCompile = (sh, r) => { if (base) base(sh, r); Object.assign(sh.uniforms, EYEMAT.u);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 irisTint; uniform sampler2D irisMask;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n { float im = texture2D(irisMask, vMapUv).r; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * irisTint * 2.4, im); }\n#endif'); };
+  em.customProgramCacheKey = () => 'eye-iris-tint-v1'; em.needsUpdate = true;
+}
+function setEyeColor(hex, preset) {
+  BODY.eyeHex = hex; BODY.eye = preset || 'custom'; if (EYEMAT.u) EYEMAT.u.irisTint.value.set(hex);
+  document.querySelectorAll('button[data-eye]').forEach(b => { const on = b.dataset.eye === BODY.eye; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('input.eyecustom').forEach(i => { i.value = hex; }); saveBody();
+}
+function bodyUI() {
+  for (const k of ['bust', 'hips', 'thighs', 'height']) document.querySelectorAll(`input[data-body="${k}"]`).forEach(i => { i.value = BODY[k]; const o = i.parentElement.querySelector('output'); if (o) o.textContent = k === 'height' ? BODY.height + ' cm' : Math.round(BODY[k] * 100) + '%'; });
+  document.querySelectorAll('button[data-physique]').forEach(b => { const on = !BODY.custom && b.dataset.physique === BODY.physique; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('.physnow').forEach(e => { e.textContent = BODY.custom ? 'Custom' : ({slim: 'Slim', athletic: 'Athletic', skinny: 'Skinny'}[BODY.physique]); });
+  document.querySelectorAll('button[data-hairlen]').forEach(b => { const on = +b.dataset.hairlen === BODY.hair; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+bodyMeshes(); applyBody(); setEyeColor(BODY.eyeHex || '#3b2414', BODY.eye); bodyUI();   // restore the saved look
+window.__nova.BODY = BODY; window.__nova.applyBody = applyBody; window.__nova.setPhysique = setPhysique; window.__nova.setEyeColor = setEyeColor; window.__nova.setHairLength = setHairLength;
+
 /* =================================================================== presence: is NOVA listening / watching? */
 const PRES = {mic: null, cam: null, hearing: 0, audio: null};
 function earcon(up) {   // soft rising tone when the mic opens, falling when it closes
@@ -1775,7 +1841,7 @@ function resetAll() {
   setOutfit('latex', false); controls.autoRotate = false;
   say('All reset. Fresh start.');
 }
-$('drawer').addEventListener('input', e => { const k = e.target.dataset.phys; if (k) setPhys(k, +e.target.value); });
+$('drawer').addEventListener('input', e => { const k = e.target.dataset.phys; if (k) setPhys(k, +e.target.value); const bk = e.target.dataset.body; if (bk) setBodySlider(bk, +e.target.value); if (e.target.classList.contains('eyecustom')) setEyeColor(e.target.value, 'custom'); });
 $('overlay').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'pmic') { if (CHAT.listening || OBS.listening) { chatMic(false); stopListening(); } else if (MODE.ar === 'observer') startListening(); else { openChat(true); if (CHAT.mode === 'chat') setChatMode('both'); chatMic(true); } }
@@ -1790,6 +1856,11 @@ $('overlay').addEventListener('click', e => {
   if (b.id === 'resetall') resetAll();
   if (b.id === 'pipflip') flipCamera();
   if (b.id === 'pipmin' || b.id === 'pipmin2') pipMin(!PIP.min);
+  if (b.dataset.physique) setPhysique(b.dataset.physique);
+  if (b.dataset.hairlen) setHairLength(+b.dataset.hairlen);
+  if (b.dataset.eye) setEyeColor(EYE_PRESETS[b.dataset.eye][1], b.dataset.eye);
+  if (b.id === 'bodyreset') resetBody();
+  if (b.id === 'gobody') { const d = [...$('drawer').querySelectorAll('details')].find(x => /Appearance/.test(x.querySelector('summary').textContent)); if (d) { d.open = true; const t = $('bodyhead'); if (t) t.scrollIntoView({behavior: 'smooth', block: 'start'}); } }
   if (b.dataset.veng) { VOICE.save({engine: b.dataset.veng}); voiceUI(); }
   if (b.dataset.vacc) { VOICE.save({accent: b.dataset.vacc}); voiceUI(); }
   if (b.id === 'vsave' || b.id === 'vtest') {

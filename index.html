@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=22">
+<link rel="stylesheet" href="./styles.css?v=23">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -134,6 +134,26 @@
       <p class="note">Picking a mood locks it (manual override). Pick Auto to let NOVA follow your mood again.</p>
     </details>
     <details class="sec"><summary>Appearance &amp; Outfits</summary>
+      <p class="label" id="bodyhead">Body · <span class="physnow">Slim</span></p>
+      <div class="seg three" role="group" aria-label="Physique"><button data-physique="slim" class="on" aria-pressed="true">Slim</button><button data-physique="athletic" aria-pressed="false">Athletic</button><button data-physique="skinny" aria-pressed="false">Skinny</button></div>
+      <label class="slider"><span>Bust <output>100%</output></span><input type="range" data-body="bust" min="0.85" max="1.10" step="0.01" value="1"></label>
+      <label class="slider"><span>Hips &amp; glutes <output>100%</output></span><input type="range" data-body="hips" min="0.85" max="1.10" step="0.01" value="1"></label>
+      <label class="slider"><span>Thighs <output>100%</output></span><input type="range" data-body="thighs" min="0.80" max="1.25" step="0.01" value="1"></label>
+      <label class="slider"><span>Height <output>175 cm</output></span><input type="range" data-body="height" min="155" max="182" step="1" value="175"></label>
+      <p class="label">Hair length</p>
+      <div class="seg three" role="group" aria-label="Hair length"><button data-hairlen="0" aria-pressed="false">Short bob</button><button data-hairlen="1" class="on" aria-pressed="true">Collarbone lob</button><button data-hairlen="2" aria-pressed="false">Long</button></div>
+      <button id="bodyreset" class="tool wide">Reset proportions</button>
+      <div class="look-sub" aria-hidden="true">Eye colour</div>
+      <div class="seg hairs eyes" role="group" aria-label="Eye colour">
+        <button data-eye="espresso" aria-label="Espresso brown" title="Espresso brown" class="on" aria-pressed="true"><span class="sw" style="background:#3b2414"></span><span class="lbl">Espresso brown</span></button>
+        <button data-eye="honey" aria-label="Warm honey" title="Warm honey" aria-pressed="false"><span class="sw" style="background:#a8681f"></span><span class="lbl">Warm honey</span></button>
+        <button data-eye="hazel" aria-label="Hazel green" title="Hazel green" aria-pressed="false"><span class="sw" style="background:#6b6a2a"></span><span class="lbl">Hazel green</span></button>
+        <button data-eye="ice" aria-label="Ice blue" title="Ice blue" aria-pressed="false"><span class="sw" style="background:#7fb6d9"></span><span class="lbl">Ice blue</span></button>
+        <button data-eye="emerald" aria-label="Emerald" title="Emerald" aria-pressed="false"><span class="sw" style="background:#1f8a5a"></span><span class="lbl">Emerald</span></button>
+        <button data-eye="violet" aria-label="Violet" title="Violet" aria-pressed="false"><span class="sw" style="background:#7a4bc4"></span><span class="lbl">Violet</span></button>
+        <button data-eye="obsidian" aria-label="Obsidian" title="Obsidian" aria-pressed="false"><span class="sw" style="background:#141014"></span><span class="lbl">Obsidian</span></button>
+        <label class="custom"><span class="lbl">Custom</span><input class="eyecustom" type="color" value="#3b2414" aria-label="Custom eye colour"></label>
+      </div>
       <div class="otabs" role="group" aria-label="Outfit collection">
         <button data-otab="signature" class="on" aria-pressed="true">Signature</button>
         <button data-otab="summer" aria-pressed="false">Summer</button>
@@ -205,12 +225,13 @@
       <label class="slider"><span>Lighting cycle speed</span><input type="range" class="lightspeed" min="0.2" max="3" step="0.1" value="1"></label>
       <div class="seg two" role="group" aria-label="Flirty mood lighting"><button data-light="cycle" class="on" aria-pressed="true">Colour cycle</button><button data-light="lock" aria-pressed="false">Lock colour</button></div>
       <div class="row"><button class="tool" id="tune">Advanced tuning</button><button class="tool" id="menubtn">Start screen</button></div>
+      <button class="tool wide" id="gobody">Body &amp; appearance…</button>
       <button class="tool wide danger" id="resetall">Reset all</button>
       <p class="note">Shortcuts: M menu · O Observer · hold Space to talk.</p>
     </details>
   </aside>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=22"></script>
+<script type="module" src="./app.js?v=23"></script>
 </body>
 </html>
