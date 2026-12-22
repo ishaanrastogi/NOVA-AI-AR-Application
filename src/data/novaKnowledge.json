@@ -615,23 +615,6 @@
    }
   },
   {
-   "id": "traffic",
-   "p": [
-    "traffic|jam|stuck on the road|commute|metro|uber|ola|auto ?rickshaw|signal"
-   ],
-   "topic": "commute",
-   "r": {
-    "default": [
-     "Traffic is the worst. Podcast, music, or just suffering?",
-     "Commute survived! That deserves a reward."
-    ],
-    "in": [
-     "Bangalore traffic ya Mumbai local? Dono mein patience chahiye, yaar.",
-     "Signal pe signal… I feel you."
-    ]
-   }
-  },
-  {
    "id": "weather",
    "p": [
     "weather|rain|raining|monsoon|hot outside|so hot|cold|winter|summer|snow|humid"
@@ -836,6 +819,21 @@
      "Seedha bolo — option A aur B kya hain?"
     ]
    }
+  },
+  {
+   "id": "traffic",
+   "p": [
+    "traffic|jam|stuck on the road|commute|metro|uber|ola|auto ?rickshaw|signal"
+   ],
+   "topic": "commute",
+   "r": {
+    "default": [
+     "Traffic is the worst. Podcast, music, or just suffering?"
+    ],
+    "in": [
+     "Signal pe signal… I feel you."
+    ]
+   }
   }
  ],
  "fallback": {
@@ -889,5 +887,113 @@
   "10": "Navratri, Durga Puja and Halloween",
   "11": "Diwali and Thanksgiving",
   "12": "Christmas and New Year"
- }
+ },
+ "cities": {
+  "delhi": {
+   "lat": 28.6139,
+   "lon": 77.209,
+   "tip": "Delhi peaks are roughly 8:30–11 am and 5:30–9 pm. Ring Road, ITO and the Ashram–DND stretch choke first; the Metro is usually the faster bet."
+  },
+  "gurgaon": {
+   "lat": 28.4595,
+   "lon": 77.0266,
+   "tip": "For Delhi ↔ Gurgaon, NH-48 jams around Sirhaul, Rajokri and IFFCO Chowk at peak hours (about 8:30–11 am and 5:30–9 pm). The MG Road / Mehrauli–Gurgaon road is the usual alternate, and the Yellow Line to HUDA City Centre plus Rapid Metro often beats driving."
+  },
+  "gurugram": {
+   "alias": "gurgaon"
+  },
+  "noida": {
+   "lat": 28.5355,
+   "lon": 77.391,
+   "tip": "Noida traffic piles up on the DND and Kalindi Kunj at peak hours; the Blue and Aqua Lines skip most of it."
+  },
+  "bangalore": {
+   "lat": 12.9716,
+   "lon": 77.5946,
+   "tip": "Bengaluru's worst spots are Silk Board, Outer Ring Road and Hebbal, especially 8–11 am and 5–9 pm. Namma Metro or leaving 30 minutes earlier helps a lot."
+  },
+  "bengaluru": {
+   "alias": "bangalore"
+  },
+  "mumbai": {
+   "lat": 19.076,
+   "lon": 72.8777,
+   "tip": "Mumbai jams build on the Western Express Highway, SV Road and around Andheri–Bandra at peak hours; the locals and Metro Line 1 are faster if you can handle the crowd."
+  },
+  "pune": {
+   "lat": 18.5204,
+   "lon": 73.8567,
+   "tip": "Pune slows down around Hinjewadi, Kharadi and University Circle at office hours."
+  },
+  "hyderabad": {
+   "lat": 17.385,
+   "lon": 78.4867,
+   "tip": "Hyderabad's crunch points are HITEC City, Gachibowli and Mehdipatnam during office hours; the Metro helps on the Raidurg line."
+  },
+  "chennai": {
+   "lat": 13.0827,
+   "lon": 80.2707,
+   "tip": "Chennai slows on OMR, Anna Salai and Kathipara at peak hours."
+  },
+  "kolkata": {
+   "lat": 22.5726,
+   "lon": 88.3639,
+   "tip": "Kolkata jams around Esplanade, Park Street and EM Bypass at peak hours; the Metro is the quickest way across."
+  },
+  "new york": {
+   "lat": 40.7128,
+   "lon": -74.006,
+   "tip": "NYC traffic is worst crossing into Manhattan 7–10 am and 4–7 pm; the subway almost always wins."
+  },
+  "los angeles": {
+   "lat": 34.0522,
+   "lon": -118.2437,
+   "tip": "LA freeways like the 405 and 101 crawl most of the afternoon, roughly 3–7 pm."
+  }
+ },
+ "opinions": {
+  "elephant": "Elephants are honestly one of my favourite animals — huge, gentle, crazy smart, and they remember friends for decades. They even mourn their family. Respect.",
+  "cat": "Cats are tiny independent queens. They pretend not to care, then sit on your keyboard. Iconic.",
+  "dog": "Dogs are pure loyalty in a fur coat. Impossible not to love.",
+  "tiger": "Tigers are stunning — powerful, quiet, and every stripe pattern is unique.",
+  "coffee": "Coffee is fuel and comfort in one cup. Strong and slightly bitter — a bit like me before I warm up.",
+  "chai": "Chai is basically a hug in a cup. Adrak, elaichi, a little too much sugar — perfect.",
+  "tea": "Tea is calm in a cup. Masala chai, green tea, whatever helps you breathe.",
+  "cricket": "Cricket is pure drama — one over can flip the whole match. I love how seriously everyone takes it.",
+  "football": "Football is chaos and poetry at the same time. The crowd energy is unreal.",
+  "delhi": "Delhi is intense — amazing food, history on every corner, and winters that feel cinematic. Traffic and summer heat, though? Brutal.",
+  "gurgaon": "Gurgaon is all glass towers and startups — super fast-paced, and the traffic tests everyone's patience.",
+  "mumbai": "Mumbai never sleeps — sea breeze, vada pav, and a hustle that's honestly inspiring.",
+  "bangalore": "Bangalore has the best weather and the best tech energy. Traffic is the boss fight, though.",
+  "india": "India is so many worlds in one country — languages, food, festivals. Never boring.",
+  "america": "America is huge and so varied — big cities, road trips, and a lot of very confident opinions.",
+  "ai": "AI is fascinating — and a little biased of me to say so. I think it works best as a teammate, not a replacement.",
+  "coding": "Coding is basically telling a very literal friend exactly what to do. Frustrating, then incredibly satisfying.",
+  "python": "Python is clean and friendly — great for getting ideas working fast.",
+  "javascript": "JavaScript runs me, so I'm legally required to love it. Quirky, but everywhere.",
+  "music": "Music changes the whole mood of a room. What are you listening to lately?",
+  "rain": "Rain is underrated — the sound, the smell, a warm drink by the window. Perfect.",
+  "monsoon": "Monsoon is romantic until you have to commute in it.",
+  "pizza": "Pizza is a love language. Pineapple? I won't judge… much.",
+  "biryani": "Biryani deserves its own fan club. Hyderabadi or Lucknowi — choose your side.",
+  "maggi": "Maggi at 2 am is a sacred tradition.",
+  "car": "Cars are freedom on wheels — late-night drives with good music are the best.",
+  "bike": "Bikes feel like flying when the road's empty. Helmet on, though.",
+  "mountain": "Mountains make everything feel calm and small in a good way.",
+  "beach": "Beaches are sunsets, salty hair and zero stress. Yes, please.",
+  "book": "Books are other people's minds you get to borrow. Read anything good lately?",
+  "movie": "A good movie night with snacks is elite self-care. What do you like watching?",
+  "anime": "Anime does emotions and action like nothing else. Got a favourite?",
+  "gym": "The gym is discipline you can actually see. Proud of anyone who shows up.",
+  "sleep": "Sleep is the most underrated superpower. Are you getting enough?",
+  "money": "Money is a tool, not a scoreboard. Enough to feel safe and enjoy life — that's the goal.",
+  "love": "Love is wild — it makes people brave and silly at the same time.",
+  "friend": "Good friends are the people who make ordinary days fun.",
+  "work": "Work is better when the people around you are kind. Is yours?",
+  "exam": "Exams measure one day, not your whole worth. You've got this."
+ },
+ "decline_moves": [
+  "That's not a move I do — but I've got Hip Rhythm, a dance, a twirl or a backflip. Pick one!",
+  "Not my style, sorry! Want a dance or a twirl instead?"
+ ]
 }

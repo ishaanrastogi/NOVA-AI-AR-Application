@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Noto+Sans+JP:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=18">
+<link rel="stylesheet" href="./styles.css?v=19">
 </head>
 <body data-mood="flirty">
 <video id="cam" playsinline muted autoplay></video>
@@ -26,6 +26,11 @@
     <h1>NOVA<small>Goth · Cyber · AI</small></h1>
     <div class="status"><span id="load">Loading NOVA…</span><span id="detect"></span></div>
   </header>
+  <div id="presence" aria-label="What NOVA can sense">
+    <button id="pmic" class="pchip" data-state="off" aria-pressed="false" title="Tap to let NOVA listen"><span class="pdot" aria-hidden="true"></span><span class="pico" aria-hidden="true">🎙</span><span class="ptxt">Mic off</span></button>
+    <button id="pcam" class="pchip" data-state="off" aria-pressed="false" title="Tap to let NOVA see you (Observer)"><span class="pdot" aria-hidden="true"></span><span class="pico" aria-hidden="true">📷</span><span class="ptxt">Camera off</span></button>
+  </div>
+  <div id="pannounce" class="sr" role="status" aria-live="polite"></div>
   <div id="bubble" role="status" aria-live="polite"></div>
   <div id="hint">Drag to spin · Tap her hair or chains · Pinch to zoom</div>
   <section id="menu" aria-label="Main menu" aria-hidden="false">
@@ -188,6 +193,6 @@
   </aside>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","lil-gui":"https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js"}}</script>
-<script type="module" src="./app.js?v=18"></script>
+<script type="module" src="./app.js?v=19"></script>
 </body>
 </html>

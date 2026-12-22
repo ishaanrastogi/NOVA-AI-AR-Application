@@ -15,7 +15,7 @@ export class NovaBrain {
   }
 
   /* ---------------------------------------------------------------- memory */
-  _blank() { return {name: '', turns: [], topics: [], moods: [], seen: [], waves: 0, lastTopic: '', style: 'default', updated: 0}; }
+  _blank() { return {name: '', city: '', turns: [], topics: [], moods: [], seen: [], waves: 0, lastTopic: '', style: 'default', updated: 0}; }
   _load() { try { return Object.assign(this._blank(), JSON.parse(localStorage.getItem(MEM_KEY) || '{}')); } catch (e) { return this._blank(); } }
   save() { this.mem.updated = Date.now(); try { localStorage.setItem(MEM_KEY, JSON.stringify(this.mem)); } catch (e) {} }
   clearMemory() { this.mem = this._blank(); try { localStorage.removeItem(MEM_KEY); } catch (e) {} }
@@ -64,10 +64,58 @@ export class NovaBrain {
     if (style === 'in' && r.in && Math.random() < 0.7) return pick(r.in);
     return pick(r[fallbackKey] || r.default);
   }
-  /** offline reply: returns {say, intent, topic} */
+  _cities(low) {
+    const C = this.k.cities || {}, out = [];
+    for (const name of Object.keys(C)) if (new RegExp('\\b' + name + '\\b').test(low)) { const key = C[name].alias || name; if (!out.includes(key)) out.push(key); }
+    return out;
+  }
+  _titleCase(s) { return s.replace(/\b\w/g, c => c.toUpperCase()); }
+  /** questions about the live world: traffic (tips + live map link), weather (live data via the app), news/scores (honest) */
+  _live(low) {
+    const C = this.k.cities || {}, cities = this._cities(low);
+    if (cities.length) { this.mem.city = cities[cities.length - 1]; this.save(); }
+    if (/\b(traffic|jam|congestion|commute)\b/.test(low) && /\b(conditions?|update|status|right now|currently|how is|how's|hows|give me|check|live|tell me|what's the|whats the|any)\b|\?\s*$/.test(low)) {
+      const cs = cities.length ? cities : (this.mem.city ? [this.mem.city] : []);
+      const tips = cs.map(c => C[c] && C[c].tip).filter(Boolean);
+      let link = null;
+      if (cs.length >= 2) link = {label: `Live traffic: ${this._titleCase(cs[0])} → ${this._titleCase(cs[1])}`, url: `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(cs[0])}&destination=${encodeURIComponent(cs[1])}&travelmode=driving`};
+      else if (cs.length === 1 && C[cs[0]].lat) link = {label: `Live traffic map: ${this._titleCase(cs[0])}`, url: `https://www.google.com/maps/@?api=1&map_action=map&center=${C[cs[0]].lat},${C[cs[0]].lon}&zoom=12&layer=traffic`};
+      const head = 'I can’t see live traffic myself, but here’s what usually happens' + (cs.length ? '' : ' — tell me which city and I’ll be more specific') + '. ';
+      return {say: head + (tips.join(' ') || 'Peak hours in most cities are about 8:30–11 am and 5:30–9 pm.') + (link ? ' Tap the link for live traffic right now.' : ''), intent: 'traffic', topic: 'commute', link};
+    }
+    if (/\b(weather|temperature|forecast|how hot|how cold|is it raining|will it rain|humid)\b/.test(low)) return {say: '', intent: 'weather', topic: 'weather', city: cities[0] || this.mem.city || ''};
+    if (/\b(latest news|news today|headlines|live score|match score|who won|stock price|share price|bitcoin price|exchange rate|sensex|nifty)\b/.test(low))
+      return {say: 'I can’t check live news, scores or prices from here, so I don’t want to guess. Ask me about anything else — or connect my AI brain in Menu and I’ll be sharper.', intent: 'live_unavailable'};
+    return null;
+  }
+  _opinion(low) {
+    const m = low.match(/(?:what do (?:you|u) think (?:of|about)|how do (?:you|u) feel about|do (?:you|u) like|thoughts on|your opinion (?:on|of|about)|what about)\s+(?:an?\s+|the\s+|some\s+)?([a-z][a-z \-]{1,32}?)\s*(?:\?|!|\.|$|\s+(?:nova|yaar|bro|though)\b)/);
+    if (!m) return null;
+    const thing = m[1].trim(), O = this.k.opinions || {};
+    const keys = [thing, thing.replace(/(es|s)$/, ''), thing.split(' ').pop(), thing.split(' ').pop().replace(/(es|s)$/, '')];
+    for (const k of keys) if (O[k]) return {say: O[k], intent: 'opinion', topic: k};
+    const tpl = [`${this._titleCase(thing)}? I don’t know a ton about it, but I’m curious — what do you like about it?`, `Hmm, ${thing}. I haven’t made up my mind yet. Sell me on it?`, `${this._titleCase(thing)}… honestly, tell me your take first and I’ll tell you mine.`];
+    this.noteTopic(thing.split(' ').pop());
+    return {say: pick(tpl), intent: 'opinion', topic: thing};
+  }
+  _echo(t, low, mood, style) {
+    const STOP = new Set('i me my you your u ur we our is am are was were be been do does did have has had a an the and or but so to of in on at for with about this that it its just really very can could would should will what why how who when where which there here not no yes ok okay hmm nova yaar bro hai ho kya hi hey please pls tell me something today yesterday tomorrow tonight morning evening night week new old bought got get went saw made make feel felt think thought want wanted need like liked love loved know said told went going gonna wanna kinda lot'.split(' '));
+    const words = (low.match(/[a-z']+/g) || []).filter(w => w.length > 2 && !STOP.has(w));
+    const isQ = /\?\s*$/.test(t) || /^(what|why|how|who|when|where|which|is|are|can|could|should|would|do|does|did)\b/.test(low);
+    if (isQ) return {say: pick([
+      `Good question${words.length ? ' about ' + words.slice(-2).join(' ') : ''}. My offline brain doesn’t have a solid answer, and I don’t want to make one up. Connect my AI brain in Menu → Interaction & Brain and I’ll answer properly — or tell me what you think?`,
+      `I’m not sure${words.length ? ' about ' + words.slice(-2).join(' ') : ''}, and I’d rather be honest than guess. What’s your take?`]), intent: 'unknown_q'};
+    if (words.length) { const kw = words[words.length - 1]; this.noteTopic(words[words.length - 1]);
+      return {say: pick([`${this._titleCase(kw)}, huh? Tell me more — what's the story there?`, `Wait, ${kw}? I want details.`, style === 'in' ? `Accha, ${kw}? Aur batao, yaar.` : `Okay, ${kw} — how do you feel about it?`]), intent: 'echo'}; }
+    return null;
+  }
+  /** offline reply: returns {say, intent, topic, link?, city?} */
   offline(text, mood = 'flirty') {
     const t = String(text || '').trim(); if (!t) return {say: '', intent: null};
-    const style = this._style(t);
+    const style = this._style(t), low = t.toLowerCase();
+    if (/\b(twerk|lap ?dance|strip(tease)?|grind on|booty)\b/.test(low)) return {say: pick(this.k.decline_moves), intent: 'decline'};
+    const live = this._live(low); if (live) { if (live.topic) this.noteTopic(live.topic); return live; }
+    const op = this._opinion(low); if (op) return op;
     let best = null, bestScore = 0;
     for (const it of this.intents) {
       let s = 0, m = null;
@@ -76,6 +124,7 @@ export class NovaBrain {
     }
     const ctx = {};
     if (!best) {
+      const ec = this._echo(t, low, mood, style); if (ec) return ec;
       const fb = this.k.fallback;
       let line = this.mem.lastTopic && this.mem.turns.length > 6 && Math.random() < 0.25 ? pick(fb.callback) : this._choose(fb, mood, style);
       return {say: this._fill(line, ctx), intent: null};

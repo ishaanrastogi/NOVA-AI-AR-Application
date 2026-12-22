@@ -14,8 +14,8 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=18';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=18';
+import {NovaBrain} from './src/ai/novaBrain.js?v=19';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=19';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -138,7 +138,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=18').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=19').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -1296,7 +1296,7 @@ function setOutfit(name, speak) {
   if (speak) say(pick(ML({flirty: ['Ooh, you picked this one? Good taste.', 'How do I look?'], happy: ['A new outfit! I love it!', 'Yay, change of style!'], sad: ['Oh… a new outfit. Thank you.', 'It does feel a bit nicer.'], seduced: ['Mm. You like me in this?', 'Better?']})));
 }
 /* ---------------- Observer mode: NOVA stays put, watches you (face, hands, smile) and listens for commands ---------------- */
-const OBS = {vision: null, loading: false, raf: 0, last: 0, cool: {}, wave: [], smileT: 0, faceSeen: 0, rec: null, listening: false};
+const OBS = {vision: null, loading: false, raf: 0, last: 0, cool: {}, wave: [], smileT: 0, faceSeen: 0, faceT: 0, waveT: 0, rec: null, listening: false};
 function cooldown(key, ms) { const now = performance.now(); if (now - (OBS.cool[key] || -1e9) < ms || now - SPEECH.last < 3500) return false; OBS.cool[key] = now; return true; }
 const OBS_LINES = {
   hello: {flirty: 'Hey there, handsome. Missed me?', happy: 'Hi! Oh my gosh, hi!', sad: 'Oh… hi. I’m glad it’s you.', seduced: 'Mm, hello you.'},
@@ -1337,7 +1337,7 @@ function visionLoop() {
     if (f.faceLandmarks && f.faceLandmarks.length) {
       const lm = f.faceLandmarks[0], nose = lm[1]; let x = nose.x * 2 - 1, y = -(nose.y * 2 - 1); if (mirror) x = -x;
       // the person is in front of the screen: NOVA looks out toward where their face is
-      GAZE.ndc.set(x * 0.9, y * 0.7 + 0.15); GAZE.t = now / 1000;
+      GAZE.ndc.set(x * 0.9, y * 0.7 + 0.15); GAZE.t = now / 1000; OBS.faceT = now;
       if (!OBS.faceSeen) { OBS.faceSeen = now; if (cooldown('face', 30000)) say(line('face')); }
       const bs = {}; (f.faceBlendshapes[0] || {categories: []}).categories.forEach(c => { bs[c.categoryName] = c.score; });
       const smile = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) / 2;
@@ -1353,7 +1353,7 @@ function visionLoop() {
         OBS.wave.push({x: wrist.x, t: now}); OBS.wave = OBS.wave.filter(w => now - w.t < 1500);
         const xs = OBS.wave.map(w => w.x), span = Math.max(...xs) - Math.min(...xs);
         let turns = 0; for (let i = 2; i < xs.length; i++) if ((xs[i] - xs[i - 1]) * (xs[i - 1] - xs[i - 2]) < 0) turns++;
-        if (span > 0.08 && turns >= 2 && cooldown('wave', 9000)) { waveBack(); face.pokeT = 2; cur.head.z += 0.1; say(line('wave')); OBS.wave = []; if (BRAIN) BRAIN.noteWave(); }
+        if (span > 0.08 && turns >= 2 && cooldown('wave', 9000)) { waveBack(); face.pokeT = 2; cur.head.z += 0.1; say(line('wave')); OBS.wave = []; OBS.waveT = now; if (BRAIN) BRAIN.noteWave(); }
       }
       const map = {Thumb_Up: 'thumb', Victory: 'peace', Pointing_Up: 'point', ILoveYou: 'love'};
       if (map[name] && score > 0.7 && cooldown(map[name], 15000)) { say(line(map[name])); face.pokeT = 1.2; }
@@ -1370,6 +1370,7 @@ function startListening() {
   r.onresult = e => { const t = e.results[e.results.length - 1][0].transcript.toLowerCase().trim(); command(t); };
   r.onend = () => { if (OBS.listening) try { r.start(); } catch (e) {} };
   r.onerror = e => { if (e.error === 'not-allowed') { OBS.listening = false; bubble('Allow microphone access so I can hear you.'); } };
+  r.onspeechstart = () => { PRES.hearing = performance.now(); }; r.onspeechend = () => { PRES.hearing = 0; };
   OBS.rec = r; OBS.listening = true; try { r.start(); } catch (e) {}
   $('listen').classList.add('on'); $('listen').textContent = 'Mic: on';
 }
@@ -1388,7 +1389,9 @@ function offlineReply(text) {
   if (OUTFIT_CHANGE.t && performance.now() - OUTFIT_CHANGE.t < 200) return 'Changing…';
   const r = BRAIN ? BRAIN.offline(text, MOOD.name) : {say: pick(ML(LINES).mood)};
   if (r.intent === 'greet' || r.intent === 'bye') waveBack();
+  if (r.intent === 'weather') { liveWeather(r.city); return null; }
   if (r.say) { say(r.say); if (BRAIN) BRAIN.remember('nova', r.say); }
+  if (r.link) { REPLY_LINK.v = r.link; }
   return r.say;
 }
 function command(t) {
@@ -1397,6 +1400,20 @@ function command(t) {
   hear(t, 'voice'); offlineReply(t);
 }
 const OUTFIT_CHANGE = {t: 0};
+const REPLY_LINK = {v: null};
+const WMO = {0: 'clear skies', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'foggy', 48: 'foggy', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'heavy showers', 95: 'thunderstorms', 96: 'thunderstorms with hail', 99: 'thunderstorms with hail'};
+async function liveWeather(city) {
+  const reply = (t, link) => { say(t); addMsg('nova', t, link); if (BRAIN) BRAIN.remember('nova', t); };
+  if (!city) return reply('Which city should I check the weather for?');
+  try {
+    const g = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=' + encodeURIComponent(city)).then(r => r.json());
+    const p = g.results && g.results[0]; if (!p) return reply(`I couldn’t find ${city}. Try another spelling?`);
+    const w = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1`).then(r => r.json());
+    const c = w.current, d = w.daily, sky = WMO[c.weather_code] || 'mixed weather';
+    const t = `Right now in ${p.name} it’s ${Math.round(c.temperature_2m)}°C (feels like ${Math.round(c.apparent_temperature)}°C) with ${sky}, ${c.relative_humidity_2m}% humidity. Today: ${Math.round(d.temperature_2m_min[0])}–${Math.round(d.temperature_2m_max[0])}°C, ${d.precipitation_probability_max[0] ?? 0}% chance of rain.`;
+    reply(t, {label: 'Live weather data: Open-Meteo', url: 'https://open-meteo.com/'});
+  } catch (e) { reply('I couldn’t reach the weather service just now. Check your connection and ask again?'); }
+}
 function quickCommand(t) {
   const has = (...w) => w.some(x => t.includes(x));
   const mm = t.match(/\b(be|get|feel|go|switch to|turn on)\s+(flirty|happy|sad|seduced|empathetic|sympathetic)\b|\b(flirty|happy|sad|seduced|empathy|sympathy) (mode|mood)\b/);
@@ -1433,8 +1450,15 @@ try { const im = localStorage.getItem('nova.imode'); if (im === 'chat' || im ===
 const ACT_LINES = ['Watch this!', 'Okay, okay, here goes!', 'Ta-da!', 'Easy.', 'Like this?'];
 const ACT_WORDS = [['backflip', ['backflip', 'back flip', 'flip backwards', 'somersault']], ['frontflip', ['front flip', 'frontflip', 'flip forward']], ['jump', ['jump', 'hop']],
   ['spin', ['spin', 'twirl', 'turn around']], ['dance', ['dance', 'groove', 'show me your moves']], ['wave', ['wave']], ['nod', ['nod', 'say yes']], ['shake_head', ['shake your head', 'say no']],
-  ['bow', ['bow', 'curtsy']], ['smile', ['smile']], ['think', ['think']], ['hair_flip', ['hair flip', 'flip your hair', 'toss your hair']], ['blow_kiss', ['blow a kiss', 'blow me a kiss', 'kiss']]];
-function localActions(t) { t = t.toLowerCase(); return ACT_WORDS.filter(([, ws]) => ws.some(w => t.includes(w))).map(([a]) => a); }
+  ['bow', ['bow', 'curtsy']], ['smile', ['smile']], ['think', ['think about it', 'look thoughtful']], ['hair_flip', ['hair flip', 'flip your hair', 'toss your hair']], ['blow_kiss', ['blow a kiss', 'blow me a kiss', 'blow kisses']]];
+function localActions(t) {
+  t = t.toLowerCase().trim();
+  const req = /^(please |pls |nova,? |hey nova,? |ok |okay |now |go |come on,? )?(can|could|will|would) (you|u)\b/.test(t) || /\b(for me|please|pls)\b/.test(t);
+  if (/^(what|why|how|who|when|where|which|do you|did you|are you|is it|have you|would you rather)\b/.test(t) && !req) return [];   // questions are conversation, not commands
+  if (/\b(think|thought|thinking) (of|about|that)\b/.test(t)) t = t.replace(/\bthink(ing)?\b/g, '');
+  const words = t.split(/\s+/).length;
+  return ACT_WORDS.filter(([a, ws]) => ws.some(w => new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(t)) && (req || words <= 6 || a !== 'think')).map(([a]) => a);
+}
 function seenNow() {
   const out = [];
   if (MODE.ar === 'camera' || MODE.ar === 'observer') {
@@ -1458,9 +1482,11 @@ You can also change your mood (flirty, happy, sad, empathy, sympathy) or outfit 
 Right now: outfit "${OUTFIT.name}"; what you can see: ${seenNow()}.
 Reply ONLY with a JSON object: {"say": "<what you say>", "actions": ["..."], "mood": "<optional>", "outfit": "<optional>"}.`;
 }
-function addMsg(who, text) {
+function addMsg(who, text, link) {
   const log = $('chatlog'); if (!log) return;
-  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; log.appendChild(d);
+  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text;
+  if (link && /^https:\/\//.test(link.url)) { const a = document.createElement('a'); a.href = link.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'msglink'; a.textContent = link.label + ' ↗'; d.appendChild(document.createElement('br')); d.appendChild(a); }
+  log.appendChild(d);
   while (log.children.length > 60) log.removeChild(log.firstChild);
   log.scrollTop = log.scrollHeight;
 }
@@ -1490,7 +1516,7 @@ function applyReply(o) {
 async function sendChat(text, via) {
   text = String(text || '').trim(); if (!text) return;
   addMsg('you', text); hear(text, via);
-  if (!aiReady()) { const r = offlineReply(text); if (r) addMsg('nova', r); return; }
+  if (!aiReady()) { REPLY_LINK.v = null; const r = offlineReply(text); if (r) addMsg('nova', r, REPLY_LINK.v); return; }
   if (CHAT.busy) return; CHAT.busy = true; setChatStatus('NOVA is thinking…');
   CHAT.history.push({role: 'user', content: text}); CHAT.history = CHAT.history.slice(-16);
   try {
@@ -1524,6 +1550,7 @@ function chatMic(on) {
     r.onresult = e => { const res = e.results[e.results.length - 1]; if (!res.isFinal || SPEECH.on || performance.now() - SPEECH.last < 700 && SPEECH.on) return; sendChat(res[0].transcript, 'voice'); };
     r.onend = () => { if (CHAT.listening) try { r.start(); } catch (e) {} };
     r.onerror = e => { if (e.error === 'not-allowed') { CHAT.listening = false; bubble('Allow microphone access so I can hear you.'); chatMic(false); } };
+    r.onspeechstart = () => { PRES.hearing = performance.now(); }; r.onspeechend = () => { PRES.hearing = 0; };
     CHAT.rec = r; CHAT.listening = true; try { r.start(); } catch (e) {}
     if (SPEECH.muted) toggleVoice();
   } else { CHAT.listening = false; if (CHAT.rec) try { CHAT.rec.stop(); } catch (e) {} CHAT.rec = null; }
@@ -1580,8 +1607,8 @@ function stopObserver() {
 const PIP = {el: null, min: false, corner: 'tr'};
 function pipShow(on) {
   const box = $('pip'); if (!box) return;
-  if (on) { box.querySelector('.pipvid').appendChild(video); box.hidden = false; pipCorner(PIP.corner); pipMin(PIP.min); }
-  else { document.body.insertBefore(video, document.body.firstChild); box.hidden = true; box.style.cssText = ''; }
+  if (on) { box.querySelector('.pipvid').appendChild(video); box.hidden = false; pipCorner(PIP.corner); pipMin(PIP.min); video.play().catch(() => {}); }
+  else { document.body.insertBefore(video, document.body.firstChild); box.hidden = true; box.style.cssText = ''; if (video.srcObject) video.play().catch(() => {}); }
 }
 function pipCorner(c) {
   const box = $('pip'); PIP.corner = c; box.style.left = box.style.top = box.style.right = box.style.bottom = '';
@@ -1623,6 +1650,40 @@ if (MOODENG) MOODENG.on(ev => {
     if (cooldown('face_' + ev.kind, 40000)) { const l = BRAIN.faceLine(ev.kind); if (l) say(l); if (ev.kind === 'happy' || ev.kind === 'playful') face.pokeT = 1.5; }
   }
 });
+
+/* =================================================================== presence: is NOVA listening / watching? */
+const PRES = {mic: null, cam: null, hearing: 0, audio: null};
+function earcon(up) {   // soft rising tone when the mic opens, falling when it closes
+  try {
+    const A = PRES.audio || (PRES.audio = new (window.AudioContext || window.webkitAudioContext)()); if (A.state === 'suspended') A.resume();
+    const o = A.createOscillator(), g = A.createGain(), t0 = A.currentTime;
+    o.type = 'sine'; o.frequency.setValueAtTime(up ? 520 : 660, t0); o.frequency.exponentialRampToValueAtTime(up ? 880 : 390, t0 + 0.16);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+    o.connect(g).connect(A.destination); o.start(t0); o.stop(t0 + 0.24);
+  } catch (e) {}
+}
+function announce(text) { const a = $('pannounce'); if (!a) return; a.textContent = ''; setTimeout(() => { a.textContent = text; }, 60); }
+function presenceTick() {
+  const now = performance.now(), listening = CHAT.listening || OBS.listening;
+  const mic = !listening ? 'off' : (PRES.hearing && now - PRES.hearing < 8000) ? 'hearing' : 'listening';
+  const tr = video.srcObject && video.srcObject.getVideoTracks ? video.srcObject.getVideoTracks()[0] : null;
+  const camOn = (MODE.ar === 'observer' || MODE.ar === 'camera') && !!tr && tr.readyState === 'live';
+  const cam = !camOn ? 'off' : MODE.ar === 'observer' && OBS.waveT && now - OBS.waveT < 2500 ? 'wave' : MODE.ar === 'observer' && OBS.faceT && now - OBS.faceT < 1500 ? 'face' : (MODE.ar === 'observer' && !OBS.vision) ? 'starting' : 'watching';
+  const MIC_TXT = {off: 'Mic off', listening: 'Listening', hearing: 'Hearing you…'}, CAM_TXT = {off: 'Camera off', starting: 'Camera on · starting vision', watching: 'Watching', face: 'Sees your face', wave: 'Sees your wave'};
+  if (mic !== PRES.mic) {
+    const b = $('pmic'); if (b) { b.dataset.state = mic; b.querySelector('.ptxt').textContent = MIC_TXT[mic]; b.setAttribute('aria-pressed', mic !== 'off'); b.title = mic === 'off' ? 'Tap to let NOVA listen' : 'Tap to stop listening'; }
+    if (PRES.mic !== null && (mic === 'off') !== (PRES.mic === 'off')) { earcon(mic !== 'off'); announce(mic === 'off' ? 'NOVA stopped listening.' : 'NOVA is listening.'); }
+    PRES.mic = mic;
+  }
+  if (cam !== PRES.cam) {
+    const b = $('pcam'); if (b) { b.dataset.state = cam; b.querySelector('.ptxt').textContent = CAM_TXT[cam]; b.setAttribute('aria-pressed', cam !== 'off'); b.title = cam === 'off' ? 'Tap to let NOVA see you (Observer)' : 'Tap to turn the camera off'; }
+    const was = PRES.cam;
+    if (was !== null && (cam === 'off') !== (was === 'off')) announce(cam === 'off' ? 'Camera off. NOVA can’t see you.' : 'Camera on. NOVA is watching.');
+    else if (cam === 'face' && was !== 'face' && now - (PRES.faceAnn || -1e9) > 30000) { PRES.faceAnn = now; announce('NOVA can see your face.'); }
+    PRES.cam = cam;
+  }
+}
+setInterval(presenceTick, 250);
 
 /* =================================================================== UI */
 // main menu: shown on load and from the Menu button; starting from a tap also unlocks speech on phones
@@ -1682,6 +1743,8 @@ function resetAll() {
 $('drawer').addEventListener('input', e => { const k = e.target.dataset.phys; if (k) setPhys(k, +e.target.value); });
 $('overlay').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'pmic') { if (CHAT.listening || OBS.listening) { chatMic(false); stopListening(); } else if (MODE.ar === 'observer') startListening(); else { openChat(true); if (CHAT.mode === 'chat') setChatMode('both'); chatMic(true); } }
+  if (b.id === 'pcam') { if (MODE.ar === 'observer') stopObserver(); else if (MODE.ar === 'camera') toggleCamera(); else startObserver(); }
   if (b.id === 'drawerbtn' || b.id === 'drawerclose') drawer(b.id === 'drawerbtn' ? undefined : false);
   if (b.dataset.mctl) setMood(b.dataset.mctl === 'auto' ? 'auto' : MOOD.name, false);
   if (b.dataset.imode) { setChatMode(b.dataset.imode); if (!CHAT.open && b.closest('#drawer')) openChat(true); }

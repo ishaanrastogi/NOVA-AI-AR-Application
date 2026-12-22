@@ -236,3 +236,19 @@ body[data-mood=flirty]{--moodc:#ff3fb0}body[data-mood=happy]{--moodc:#ffd34a}bod
 body[data-mood=empathy]{--moodc:#ffb38a}body[data-mood=sympathy]{--moodc:#8fb6ff}body[data-mood=lingerie]{--moodc:#c33bff}
 @media (min-width:768px) and (max-width:1024px){body.drawer-open #pip[data-corner$=r]{right:366px}}
 @media (min-width:1025px){body.drawer-open #pip[data-corner$=r]{right:394px}}
+/* presence chips: always shows whether NOVA is listening / watching (text + colour + motion, never colour alone) */
+#presence{position:absolute;z-index:26;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));display:flex;gap:8px;pointer-events:none}
+body.menu #presence{display:none}
+.pchip{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:40px;padding:0 14px 0 10px;border-radius:20px;border:2px solid #ffffff33;background:#0b0620e6;color:#c9c3dc;font:700 14px Outfit,sans-serif;cursor:pointer;backdrop-filter:blur(8px)}
+.pchip:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.pdot{width:11px;height:11px;border-radius:50%;background:#6b6580;flex:none}
+.pchip[data-state=off] .ptxt{opacity:.85}
+.pchip[data-state=listening],.pchip[data-state=watching],.pchip[data-state=starting]{border-color:#39e6a0;color:#eafff6}
+.pchip[data-state=listening] .pdot,.pchip[data-state=watching] .pdot,.pchip[data-state=starting] .pdot{background:#39e6a0;animation:ppulse 1.6s ease-in-out infinite}
+.pchip[data-state=hearing],.pchip[data-state=face],.pchip[data-state=wave]{border-color:#ffd34a;color:#fff8dc;background:#2a1e05e6}
+.pchip[data-state=hearing] .pdot,.pchip[data-state=face] .pdot,.pchip[data-state=wave] .pdot{background:#ffd34a;animation:ppulse .6s ease-in-out infinite}
+@keyframes ppulse{0%,100%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}50%{box-shadow:0 0 0 6px #39e6a033;transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.pdot{animation:none!important}}
+@media (max-width:420px){.pchip{font-size:13px;padding:0 10px 0 8px}.pico{display:none}}
+.msg .msglink{display:inline-block;margin-top:8px;color:#7fe7ff;font-weight:700;text-decoration:underline;word-break:break-word}
+.msg .msglink:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
