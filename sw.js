@@ -1,8 +1,8 @@
 /* NOVA service worker: installable app shell, fast repeat launches, works offline once loaded.
    Page code (html/js/css) is network-first so updates show up right away; the big model and
    CDN libraries are cached after the first load. Bump VERSION when assets change. */
-const VERSION = 'nova-v24';
-const SHELL = ['./', './index.html', './styles.css?v=24', './app.js?v=24', './src/ai/novaBrain.js?v=24', './src/ai/moodEngine.js?v=24', './src/data/novaKnowledge.json?v=24', './src/animation/biomech.js?v=24', './src/audio/novaVoice.js?v=24', './src/ai/llmProviders.js?v=24', './src/ai/utility.js?v=24', './manifest.webmanifest',
+const VERSION = 'nova-v24.1';
+const SHELL = ['./', './index.html', './styles.css?v=24.1', './app.js?v=24.1', './src/ai/novaBrain.js?v=24.1', './src/ai/moodEngine.js?v=24.1', './src/data/novaKnowledge.json?v=24.1', './src/animation/biomech.js?v=24.1', './src/audio/novaVoice.js?v=24.1', './src/ai/llmProviders.js?v=24.1', './src/ai/utility.js?v=24.1', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './assets/hair.json', './assets/skirt.json', './assets/hair_card.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'nova-cdn').map(k => caches.delete(k)))).then(() => self.clients.claim())); });

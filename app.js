@@ -14,12 +14,12 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=24';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=24';
-import {NovaVoice} from './src/audio/novaVoice.js?v=24';
-import {LLM, PROVIDERS} from './src/ai/llmProviders.js?v=24';
-import {Utility, fmtClock, fmtSpoken} from './src/ai/utility.js?v=24';
-import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=24';
+import {NovaBrain} from './src/ai/novaBrain.js?v=24.1';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=24.1';
+import {NovaVoice} from './src/audio/novaVoice.js?v=24.1';
+import {LLM, PROVIDERS} from './src/ai/llmProviders.js?v=24.1';
+import {Utility, fmtClock, fmtSpoken} from './src/ai/utility.js?v=24.1';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=24.1';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -38,6 +38,8 @@ renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.8;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); notice('Graphics paused', 'Your device paused the 3D graphics (this happens when memory runs low). NOVA will come back on her own — or reload now.', [{label: 'Reload', act: () => location.reload()}], {kind: 'gl', dismiss: 'Wait'}); }, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => { hideNotice('gl'); }, false);
 stage.appendChild(renderer.domElement);
 const GL2 = true;
 const scene = new T.Scene();
@@ -137,26 +139,49 @@ const PHYS = {
   gravity: 1, sensitivity: 1,
   chest: 1, hips: 1,          // Settings sliders: 0..1 scales the existing caps down, never above them
 };
+/* =================================================================== friendly recovery card */
+function notice(title, body, actions = [], opts = {}) {
+  const el = $('notice'); if (!el) return;
+  el.querySelector('.ntitle').textContent = title; el.querySelector('.nbody').textContent = body;
+  const row = el.querySelector('.nacts'); row.textContent = '';
+  for (const a of [...actions, {label: opts.dismiss || 'Close', act: null}]) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tool' + (a.act ? ' primary' : ''); b.textContent = a.label;
+    b.addEventListener('click', () => { hideNotice(); if (a.act) a.act(); }); row.appendChild(b);
+  }
+  el.hidden = false; el.dataset.kind = opts.kind || ''; const first = row.querySelector('button'); if (first) { requestAnimationFrame(() => first.focus()); setTimeout(() => { if (!el.hidden && !el.contains(document.activeElement)) first.focus(); }, 250); }
+}
+function hideNotice(kind) { const el = $('notice'); if (el && (!kind || el.dataset.kind === kind)) el.hidden = true; }
+function mediaProblem(e, what, retry) {   // camera / microphone permission and hardware problems, in plain words
+  const name = e && (e.name || e.error) || '';
+  if (name === 'NotAllowedError' || name === 'not-allowed' || name === 'SecurityError' || name === 'service-not-allowed')
+    notice(`${what === 'camera' ? 'Camera' : 'Microphone'} is blocked`, `To let NOVA ${what === 'camera' ? 'see' : 'hear'} you, open the site settings — the icon at the left of the address bar — set ${what === 'camera' ? 'Camera' : 'Microphone'} to Allow, then press Try again.`, retry ? [{label: 'Try again', act: retry}] : [], {kind: what});
+  else if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'audio-capture')
+    notice(`No ${what} found`, `I couldn’t find a ${what} on this device. Plug one in or check that no other app is using it, then try again.`, retry ? [{label: 'Try again', act: retry}] : [], {kind: what});
+  else if (name === 'NotReadableError')
+    notice(`${what === 'camera' ? 'Camera' : 'Microphone'} is busy`, `Another app is using your ${what}. Close it (video calls are the usual cause), then try again.`, retry ? [{label: 'Try again', act: retry}] : [], {kind: what});
+  else if (name !== 'aborted' && name !== 'no-speech') bubble(`My ${what} isn’t working right now.`);
+}
 /* =================================================================== load */
-const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
+const bar = p => { const pc = Math.round(p * 100); setLoad('Loading NOVA… ' + pc + '%'); const f = $('loadfill'), b = $('loadbar'); if (f) f.style.width = pc + '%'; if (b) b.setAttribute('aria-valuenow', pc); };
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=24').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=24.1').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
   [gltf, HAIRD, SKIRTD] = await Promise.all([
     (async () => {
       const res = await fetch('./assets/nova.glb'); if (!res.ok) throw new Error('model');
-      const total = +res.headers.get('Content-Length') || 15.3e6, rd = res.body.getReader(), parts = []; let got = 0;
+      const total = +res.headers.get('Content-Length') || 42.3e6, rd = res.body.getReader(), parts = []; let got = 0;
       for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; bar(Math.min(0.99, got / total)); }
       const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
       return new Promise((res2, rej) => new T.GLTFLoader().parse(all.buffer, './assets/', res2, rej));
     })(),
     getJSON('./assets/hair.json'), getJSON('./assets/skirt.json')]);
-} catch (e) { setLoad('Could not load NOVA. Reload to try again.'); console.error(e); return; }
-setLoad('Bringing NOVA to life…');
+} catch (e) { setLoad('Could not load NOVA — check your connection.'); console.error(e);
+  notice('NOVA couldn’t load', 'The 3D model didn’t download. Check your internet connection, then try again.', [{label: 'Try again', act: () => location.reload()}]); return; }
+setLoad('Bringing NOVA to life…'); { const b = $('loadbar'); if (b) b.classList.add('done'); }
 await new Promise(r => setTimeout(r, 30));
 const root = gltf.scene; scene.add(root);
 root.updateMatrixWorld(true);
@@ -312,7 +337,11 @@ root.traverse(o => { if (!o.isMesh) return; const mn = o.material && o.material.
 const phones = NODE.Headphones; if (phones) { phones.visible = false; phones.traverse(o => { if (o.isMesh && o.material.emissive && o.material.emissive.r > 0.5) o.material = new T.MeshBasicMaterial({color: C('#ff4fc0').multiplyScalar(2.2), toneMapped: false}); }); }
 root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (o.isSkinnedMesh) m.skinning = true; if (o.morphTargetInfluences) m.morphTargets = true; } } });
 // morph targets
-const MORPH = [meshes.NOVA_Body, meshes.Eyelashes, meshes.Teeth_Lower, meshes.Gums_Lower, meshes.Tongue].filter(Boolean);
+if (meshes.TearLine) {   // lower tear-line meniscus: a thin wet film where the lid meets the eye
+  meshes.TearLine.material = new T.MeshPhysicalMaterial({color: 0xf3e6e6, roughness: 0.02, metalness: 0, ior: 1.336, transparent: true, opacity: 0.38, clearcoat: 1, clearcoatRoughness: 0.01, envMapIntensity: 2.4, depthWrite: false, side: T.DoubleSide});
+  meshes.TearLine.renderOrder = 3; meshes.TearLine.castShadow = false; meshes.TearLine.receiveShadow = false;
+}
+const MORPH = [meshes.NOVA_Body, meshes.Eyelashes, meshes.TearLine, meshes.Teeth_Lower, meshes.Gums_Lower, meshes.Tongue].filter(Boolean);
 const ARKIT = {smile: ['mouthSmileLeft', 'mouthSmileRight'], squint: ['cheekSquintLeft', 'cheekSquintRight'], kiss: ['mouthFunnel'], browUp: ['browInnerUp'], blinkL: ['eyeBlinkLeft'], blinkR: ['eyeBlinkRight']};
 function setFace(name, w) { const a = ARKIT[name]; if (a) for (const n of a) setMorph(n, w); else setMorph(name, w); }
 function setMorph(name, w) { for (const m of MORPH) { const i = m.morphTargetDictionary && m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = w; } }
@@ -321,7 +350,7 @@ function setMorph(name, w) { for (const m of MORPH) { const i = m.morphTargetDic
 const TL = new T.TextureLoader(); let has4k = false;
 function load4k() {
   if (has4k) return; has4k = true;
-  const swap = (prop, file, srgb) => TL.load('tex4k/' + file, t => { t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); skinMat[prop] = t; if (prop === 'roughnessMap') skinMat.metalnessMap = t; skinMat.needsUpdate = true; });
+  const swap = (prop, file, srgb) => TL.load('tex4k/' + file, t => { t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); const old = skinMat[prop]; skinMat[prop] = t; if (old && old !== t && old !== skinMat.map && old !== skinMat.normalMap && old !== skinMat.roughnessMap) old.dispose(); if (prop === 'roughnessMap') skinMat.metalnessMap = t; skinMat.needsUpdate = true; });
   swap('map', 'skin_albedo.jpg', true); swap('normalMap', 'skin_normal.jpg', false); swap('roughnessMap', 'skin_orm.jpg', false);
 }
 
@@ -688,7 +717,30 @@ function gazePoint() {
 const BSP = bone('spine03'), BCH = bone('spine01'), BNK = bone('neck01'), BHD = bone('head');
 const EYE = {L: bone('eye.L'), R: bone('eye.R')};
 const THIGH = {L: bone('upperleg01.L'), R: bone('upperleg01.R')};
-const LEGIK = makeLegIK(T, root, bone);                     // planted feet: knees bend, feet stay on the floor
+const LEGIK = makeLegIK(T, root, bone);
+const CONTACT = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const tex = new T.CanvasTexture(c);
+  const mk = (sx, sz, o) => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({map: tex, transparent: true, depthWrite: false, opacity: o, color: 0x000000}));
+    m.rotation.x = -Math.PI / 2; m.scale.set(sx, sz, 1); m.renderOrder = 1; m.userData.base = [sx, sz, o]; scene.add(m); return m; };
+  return {body: mk(0.62, 0.42, 0.34), feet: {L: mk(0.16, 0.3, 0.62), R: mk(0.16, 0.3, 0.62)}, bones: {L: bone('foot.L'), R: bone('foot.R')}, hips: bone('root') || HIPS};
+})();
+const _cp = new T.Vector3();
+function contactTick() {
+  const floorY = root.position.y + 0.003, cam = MODE.ar === 'camera';
+  let hipsY = 1;
+  if (CONTACT.hips) { CONTACT.hips.getWorldPosition(_cp); hipsY = _cp.y - root.position.y; CONTACT.body.position.set(_cp.x, floorY, _cp.z); }
+  const s = BODY ? BODY.height / 175 : 1, crouch = Math.max(0, Math.min(1, (0.98 * s - hipsY) / 0.25));
+  const [bx, bz, bo] = CONTACT.body.material.userData.b || (CONTACT.body.material.userData.b = CONTACT.body.userData.base);
+  CONTACT.body.scale.set(bx * s * (1 + crouch * 0.25), bz * s, 1); CONTACT.body.material.opacity = bo * (cam ? 0.7 : 1) * (1 + crouch * 0.4);
+  for (const n of ['L', 'R']) {
+    const b = CONTACT.bones[n], m = CONTACT.feet[n]; if (!b) { m.visible = false; continue; }
+    b.getWorldPosition(_cp); const h = Math.max(0, _cp.y - floorY - 0.075 * s), k = Math.max(0, 1 - h / 0.22);
+    const yaw = root.rotation.y; m.position.set(_cp.x + Math.sin(yaw) * 0.05 * s, floorY + 0.0005, _cp.z + Math.cos(yaw) * 0.05 * s); m.rotation.z = yaw;
+    const [fx, fz, fo] = m.userData.base; m.scale.set(fx * s * (1 + h * 2.5), fz * s * (1 + h * 1.5), 1); m.material.opacity = fo * k * k * (cam ? 0.75 : 1);
+  }
+}                     // planted feet: knees bend, feet stay on the floor
 const CLAV = {L: bone('shoulder01.L'), R: bone('shoulder01.R')};
 /* ---- animation state machine: always-on living idle + looping movements + one-shot jump / twirl, all cross-faded */
 const ANIM = {one: null, oneT: 0, oneDur: 0, from: null, fromW: 0, last: blankLayer(), loopW: 0, loopName: null};
@@ -775,7 +827,7 @@ function animate(t, dt) {
   const ex = EXPRS[EXPRESSION.preset === 'auto' ? POSE_EXPR[poseName] : EXPRESSION.preset] || EXPRS.idle, F = ex;
   face.blinkT -= dt; if (EXPRESSION.blink && face.blinkT < 0 && face.blinkPh < 0) { face.blinkPh = 0; const dbl = !face.dbl && Math.random() < 0.18; face.dbl = dbl; face.blinkT = dbl ? 0.32 : 2.5 + Math.random() * 3; }
   if (face.blinkPh >= 0) { face.blinkPh += dt / 0.17; face.blink = Math.sin(Math.min(1, face.blinkPh) * Math.PI); if (face.blinkPh >= 1) { face.blinkPh = -1; face.blink = 0; } }
-  if (VOICE.speaking) { const lv = VOICE.levels(); face.talkTarget = Math.min(0.5, lv.level * 0.55); face.vowel = lv.mid; }   // audio-reactive lip-sync
+  face.funnelT = 0; if (VOICE.speaking) { const lv = VOICE.levels(); face.talkTarget = Math.min(0.5, lv.level * 0.55); face.vowel = lv.mid; face.funnelT = lv.round || 0; }   // audio-reactive lip-sync
   else if (F.talk || SPEECH.on) { face.talkT -= dt; if (face.talkT < 0) { face.talkTarget = Math.random() < 0.25 ? 0 : 0.12 + Math.random() * 0.42; face.talkT = 0.07 + Math.random() * 0.12; } face.vowel = 0; } else { face.talkTarget = 0; face.vowel = 0; }
   face.talk += (face.talkTarget - face.talk) * Math.min(1, dt * 16);
   face.w = face.w || {};
@@ -797,7 +849,8 @@ function animate(t, dt) {
   if (W_.smirk) setMorph('mouthSmileLeft', clamp(W_.smile + W_.smirk, 0, 1));
   // layered asymmetric channels
   const flirtPulse = F.mood === 'flirty' ? Math.pow(Math.max(0, Math.sin(t * 1.55)), 10) : 0;      // brief lip-bite / pucker pulse
-  setMorph('mouthPucker', clamp(W_.pucker + flirtPulse * 0.45, 0, 1)); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3 - flirtPulse * 0.1);
+  face.funnel = (face.funnel || 0) + ((face.funnelT || 0) - (face.funnel || 0)) * Math.min(1, dt * 18);   // 'oo' / 'oh' vowels round the lips
+  setMorph('mouthPucker', clamp(W_.pucker + flirtPulse * 0.45 + face.funnel * 0.55, 0, 1)); setMorph('lowerLipDown', W_.lowerLipDown + face.talk * 0.3 - flirtPulse * 0.1);
   setMorph('smileSoft', Math.min(1, W_.soft || 0));
   { const open = Math.max(0, (W_.jawOpen || 0) - 0.04) + face.talk * 1.4 + (F.mood === 'seduced' ? breath * 0.05 : 0) + (W_.upperLipUp || 0) * 0.6 + (W_.pucker || 0) * 0.5;   // lips sealed at rest,
     face.mclose = (face.mclose ?? 0.9) + ((0.9 * (1 - Math.min(1, open * 7))) - (face.mclose ?? 0.9)) * Math.min(1, dt * 14); setMorph('mouthClose', face.mclose); }   // relaxed smoothly when she talks
@@ -821,7 +874,7 @@ function animate(t, dt) {
   face.eyeX += (ex2 - face.eyeX) * Math.min(1, dt * 10); face.eyeY += (ey - face.eyeY) * Math.min(1, dt * 10);
   for (const n of ['L', 'R']) { EYE[n].updateMatrixWorld(); worldRotate(EYE[n], -face.eyeY, face.eyeX, 0); }
   if (MOODENG) MOODENG.update(dt);
-  bodyTick(dt); camFocusTick(dt);
+  bodyTick(dt); camFocusTick(dt); contactTick();
   root.updateMatrixWorld(true);
   fixedSteps('body', dt, h => { for (const sp of SPRINGS) sp.update(h); });
   root.updateMatrixWorld(true);
@@ -933,7 +986,7 @@ function turntable(dt) {
 }
 
 /* =================================================================== environment */
-const QUALITY = {lite: {dpr: 1, bloom: false, reflect: false, shadow: 1024}, hd: {dpr: 2, bloom: true, reflect: true, shadow: 2048}, ultra: {dpr: 3, bloom: true, reflect: true, shadow: 4096}};
+const QUALITY = {lite: {dpr: 1, bloom: false, reflect: false, shadow: 1024}, hd: {dpr: 2, bloom: true, reflect: true, shadow: 2048}, ultra: {dpr: 2, bloom: true, reflect: true, shadow: 4096}};
 let quality = 'hd';
 const reflShader = {
   uniforms: {color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null}, uTime: UNI.time},
@@ -1012,7 +1065,7 @@ function buildComposer() {
 }
 function applyQuality(q) {
   quality = q; const Q = QUALITY[q]; let dpr = Math.min(devicePixelRatio || 1, Q.dpr);
-  if (q === 'ultra') { const css = stage.clientWidth * stage.clientHeight; dpr = Math.min(Math.max(devicePixelRatio, 1) * 1.5, Math.sqrt(3840 * 2160 / Math.max(1, css)), 3); load4k(); }
+  if (q === 'ultra') { const css = stage.clientWidth * stage.clientHeight; dpr = Math.min(Math.max(devicePixelRatio, 1) * 1.5, Math.sqrt(3840 * 2160 / Math.max(1, css)), 2); load4k(); }
   renderer.setPixelRatio(dpr);
   key.shadow.mapSize.set(Q.shadow, Q.shadow); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; }
   setReflect(Q.reflect); resize(); if (Q.bloom && !composer) buildComposer();
@@ -1098,7 +1151,7 @@ async function toggleCamera() {
     MODE.ar = 'camera'; setStudio(false); $('arcam').classList.add('on'); $('arcam').textContent = 'Studio mode';
     camera.position.set(0, 1.25, 3.6); controls.target.set(0, 0.95, 0); controls.update();
     startDetection();
-  } catch (e) { console.warn('camera unavailable', e); bubble('I can’t see through your camera — allow camera access and try again.'); }
+  } catch (e) { console.warn('camera unavailable', e); mediaProblem(e, 'camera', toggleCamera); }
 }
 function stopCamera() {
   const st = video.srcObject; if (st) st.getTracks().forEach(t => t.stop()); video.srcObject = null;
@@ -1238,10 +1291,18 @@ const LAZY = new Set(['party', 'lingerie']);   // these collections live in part
 /* Party collection lives in its own file and loads the first time a Party outfit is picked. */
 const PARTY = {state: 'none', promise: null, tintMats: []};
 const TINTS = {obsidian: {c: '#0b0a0d', m: 0.0, r: 0.62}, emerald: {c: '#0d5a3c', m: 0.0, r: 0.55}, ruby: {c: '#8e0f26', m: 0.0, r: 0.55}, charcoal: {c: '#3a3b40', m: 0.75, r: 0.32}};
+function wardrobeUI(p) {   // p: 0..1 progress, 1 = done, -1 = failed
+  const c = $('pwardrobe'); if (!c) return;
+  if (p >= 1 || p < 0) { c.hidden = true; if (p >= 1) announce('Party and lingerie outfits are ready.'); return; }
+  c.hidden = false; const pc = Math.min(99, Math.round(p * 100)); c.querySelector('.ptxt').textContent = 'Wardrobe ' + pc + '%'; c.setAttribute('aria-label', 'Loading party and lingerie outfits, ' + pc + ' percent');
+  const r = c.querySelector('.tring'); if (r) r.style.strokeDashoffset = String(62.83 * (1 - p));
+}
 function loadParty() {
   if (PARTY.promise) return PARTY.promise;
   PARTY.state = 'loading';
-  PARTY.promise = new Promise((res, rej) => new T.GLTFLoader().load('./assets/party.glb', res, undefined, rej)).then(g => {
+  wardrobeUI(0);
+  PARTY.promise = new Promise((res, rej) => new T.GLTFLoader().load('./assets/party.glb', res, x => wardrobeUI(x.total ? x.loaded / x.total : x.loaded / 33.5e6), rej)).then(g => {
+    wardrobeUI(1);
     const rig = NODE.NOVA_Rig || meshes.NOVA_Body.parent, add = [];
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => { if (o.isMesh) add.push(o); });
@@ -1259,7 +1320,7 @@ function loadParty() {
       partyMaterial(m);
     }
     root.updateMatrixWorld(true); PARTY.state = 'ready'; bodyMeshes(); applyBody(); return add;
-  }).catch(e => { PARTY.state = 'none'; PARTY.promise = null; throw e; });
+  }).catch(e => { PARTY.state = 'none'; PARTY.promise = null; wardrobeUI(-1); throw e; });
   return PARTY.promise;
 }
 function partyMaterial(m) {
@@ -1312,7 +1373,7 @@ function setOutfit(name, speak) {
     document.body.classList.add('busy');
     if (speak && PARTY.state !== 'loading') say(OUTFIT_GROUP[name] === 'lingerie' ? 'One sec, changing.' : 'One sec, grabbing my party dress.');
     return loadParty().then(() => { document.body.classList.remove('busy'); setOutfit(name, speak); })
-      .catch(e => { document.body.classList.remove('busy'); console.warn('party outfits failed to load', e); say('Hmm, my party wardrobe did not load. Check your connection and try again.'); });
+      .catch(e => { document.body.classList.remove('busy'); console.warn('party outfits failed to load', e); say('Hmm, my party wardrobe did not load.'); notice('Outfit didn’t load', 'The party and lingerie wardrobe (about 33 MB) didn’t finish downloading. Check your connection, then try again.', [{label: 'Try again', act: () => setOutfit(name, speak)}], {kind: 'party'}); });
   }
   OUTFIT.name = name;
   root.traverse(o => {
@@ -1406,7 +1467,7 @@ function startListening() {
   const r = new SR(); r.lang = 'en-US'; r.continuous = true; r.interimResults = false;
   r.onresult = e => { const t = e.results[e.results.length - 1][0].transcript.toLowerCase().trim(); command(t); };
   r.onend = () => { if (OBS.listening) try { r.start(); } catch (e) {} };
-  r.onerror = e => { if (e.error === 'not-allowed') { OBS.listening = false; bubble('Allow microphone access so I can hear you.'); } };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { OBS.listening = false; mediaProblem(e, 'microphone', startListening); } };
   r.onspeechstart = () => { PRES.hearing = performance.now(); hush(); }; r.onspeechend = () => { PRES.hearing = 0; };
   OBS.rec = r; OBS.listening = true; try { r.start(); } catch (e) {}
   $('listen').classList.add('on'); $('listen').textContent = 'Mic: on';
@@ -1703,7 +1764,7 @@ function chatMic(on) {
     const r = new SR(); r.lang = 'en-US'; r.continuous = true; r.interimResults = false;
     r.onresult = e => { const res = e.results[e.results.length - 1]; if (!res.isFinal || SPEECH.on || performance.now() - SPEECH.last < 700 && SPEECH.on) return; sendChat(res[0].transcript, 'voice'); };
     r.onend = () => { if (CHAT.listening) try { r.start(); } catch (e) {} };
-    r.onerror = e => { if (e.error === 'not-allowed') { CHAT.listening = false; bubble('Allow microphone access so I can hear you.'); chatMic(false); } };
+    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') { CHAT.listening = false; chatMic(false); mediaProblem(e, 'microphone', () => chatMic(true)); } };
     r.onspeechstart = () => { PRES.hearing = performance.now(); hush(); }; r.onspeechend = () => { PRES.hearing = 0; };
     CHAT.rec = r; CHAT.listening = true; try { r.start(); } catch (e) {}
     if (SPEECH.muted) toggleVoice();
@@ -1743,13 +1804,15 @@ window.__nova.queueActions = queueActions; window.__nova.sendChat = sendChat; wi
 window.__nova.loadVision = loadVision; window.__nova.command = t => command(t);
 async function startObserver() {
   if (MODE.ar === 'camera') stopCamera();
-  try { await openCamera(MODE.facing || 'user'); } catch (e) { bubble('Allow camera access so I can see you.'); return; }
+  try { await openCamera(MODE.facing || 'user'); } catch (e) { console.warn('camera unavailable', e); mediaProblem(e, 'camera', startObserver); return; }
+  hideNotice('camera');
   MODE.ar = 'observer'; setStudio(true); document.body.classList.add('observer'); pipShow(true);
   setPose('idle'); TURN.yaw = 0; TURN.vel = 0; controls.enabled = false;             // stationary: she stays exactly where she is
   camera.position.set(0, 1.2, 3.3); controls.target.set(0, 1.0, 0); controls.update();
   if (SPEECH.muted) toggleVoice();
   startListening(); startDetection();
   await loadVision(); clearTimeout(OBS.raf); visionLoop();
+  if (!OBS.vision) { $('detect').textContent = 'Face tracking offline'; announce('I can see you, but face and gesture tracking couldn’t load, so auto mood and wave-back are paused. Check your connection.'); }
   say(line('hello'));
 }
 function stopObserver() {
@@ -1888,7 +1951,7 @@ function bodyUI() {
   document.querySelectorAll('button[data-hairlen]').forEach(b => { const on = +b.dataset.hairlen === BODY.hair; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 bodyMeshes(); applyBody(); setEyeColor(BODY.eyeHex || '#3b2414', BODY.eye); bodyUI();   // restore the saved look
-window.__nova.PACC = PACC; window.__nova.BODY = BODY; window.__nova.applyBody = applyBody; window.__nova.setPhysique = setPhysique; window.__nova.setEyeColor = setEyeColor; window.__nova.setHairLength = setHairLength;
+window.__nova.PACC = PACC; window.__nova.VOICE = VOICE; window.__nova.MODE = MODE; window.__nova.BODY = BODY; window.__nova.applyBody = applyBody; window.__nova.setPhysique = setPhysique; window.__nova.setEyeColor = setEyeColor; window.__nova.setHairLength = setHairLength;
 
 /* =================================================================== presence: is NOVA listening / watching? */
 const PRES = {mic: null, cam: null, hearing: 0, audio: null};
@@ -1907,8 +1970,8 @@ function presenceTick() {
   const mic = !listening ? 'off' : (PRES.hearing && now - PRES.hearing < 8000) ? 'hearing' : 'listening';
   const tr = video.srcObject && video.srcObject.getVideoTracks ? video.srcObject.getVideoTracks()[0] : null;
   const camOn = (MODE.ar === 'observer' || MODE.ar === 'camera') && !!tr && tr.readyState === 'live';
-  const cam = !camOn ? 'off' : MODE.ar === 'observer' && OBS.waveT && now - OBS.waveT < 2500 ? 'wave' : MODE.ar === 'observer' && OBS.faceT && now - OBS.faceT < 1500 ? 'face' : (MODE.ar === 'observer' && !OBS.vision) ? 'starting' : 'watching';
-  const MIC_TXT = {off: 'Mic off', listening: 'Listening', hearing: 'Hearing you…'}, CAM_TXT = {off: 'Camera off', starting: 'Camera on · starting vision', watching: 'Watching', face: 'Sees your face', wave: 'Sees your wave'};
+  const cam = !camOn ? 'off' : MODE.ar === 'observer' && OBS.waveT && now - OBS.waveT < 2500 ? 'wave' : MODE.ar === 'observer' && OBS.faceT && now - OBS.faceT < 1500 ? 'face' : (MODE.ar === 'observer' && !OBS.vision) ? (OBS.loading ? 'starting' : 'notrack') : 'watching';
+  const MIC_TXT = {off: 'Mic off', listening: 'Listening', hearing: 'Hearing you…'}, CAM_TXT = {off: 'Camera off', starting: 'Camera on · starting vision', notrack: 'Camera on · tracking offline', watching: 'Watching', face: 'Sees your face', wave: 'Sees your wave'};
   if (mic !== PRES.mic) {
     const b = $('pmic'); if (b) { b.dataset.state = mic; b.querySelector('.ptxt').textContent = MIC_TXT[mic]; b.setAttribute('aria-pressed', mic !== 'off'); b.title = mic === 'off' ? 'Tap to let NOVA listen' : 'Tap to stop listening'; }
     if (PRES.mic !== null && (mic === 'off') !== (PRES.mic === 'off')) { earcon(mic !== 'off'); announce(mic === 'off' ? 'NOVA stopped listening.' : 'NOVA is listening.'); }
