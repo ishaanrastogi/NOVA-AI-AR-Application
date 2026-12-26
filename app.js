@@ -14,12 +14,12 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import GUI from 'lil-gui';
 import {ARButton} from 'three/addons/webxr/ARButton.js';
-import {NovaBrain} from './src/ai/novaBrain.js?v=24';
-import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=24';
-import {NovaVoice} from './src/audio/novaVoice.js?v=24';
-import {LLM, PROVIDERS} from './src/ai/llmProviders.js?v=24';
-import {Utility, fmtClock, fmtSpoken} from './src/ai/utility.js?v=24';
-import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=24';
+import {NovaBrain} from './src/ai/novaBrain.js?v=24.2';
+import {MoodEngine, AUTO_MOODS} from './src/ai/moodEngine.js?v=24.2';
+import {NovaVoice} from './src/audio/novaVoice.js?v=24.2';
+import {LLM, PROVIDERS} from './src/ai/llmProviders.js?v=24.2';
+import {Utility, fmtClock, fmtSpoken} from './src/ai/utility.js?v=24.2';
+import {makeLegIK, blankLayer, mixLayers, idleLayer, jumpLayer, twirlLayer, hipRhythmLayer, closeSwayLayer, playfulLayer, smooth as sm01, easeInOutCubic} from './src/animation/biomech.js?v=24.2';
 {
 const T = {...THREE, GLTFLoader, OrbitControls, DecalGeometry, Reflector, EffectComposer, RenderPass, UnrealBloomPass, OutputPass};
 const $ = id => document.getElementById(id);
@@ -142,7 +142,7 @@ const bar = p => setLoad('Loading NOVA… ' + Math.round(p * 100) + '%');
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
 (async () => {
 let gltf, HAIRD, SKIRTD;
-const KNOW = await fetch('./src/data/novaKnowledge.json?v=24').then(r => r.json()).catch(() => null);
+const KNOW = await fetch('./src/data/novaKnowledge.json?v=24.2').then(r => r.json()).catch(() => null);
 const BRAIN = KNOW ? new NovaBrain(KNOW) : null;
 const MOODENG = KNOW ? new MoodEngine(KNOW.emotion) : null;
 try {
@@ -265,7 +265,7 @@ if (meshes.Hair_Cap) {
   enhance(cm, {rim: 0.04, rimColor: C('#9fb8ff')});
   const base = cm.onBeforeCompile;
   cm.onBeforeCompile = (sh, r) => { base(sh, r);
-    sh.uniforms.scalpCol = {value: C('#8c5f45')};
+    sh.uniforms.scalpCol = {value: C('#b98a78')};
     const hasDens = !!meshes.Hair_Cap.geometry.getAttribute('color_1');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCap; varying float vDens;' + (hasDens ? '\nattribute vec4 color_1;' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCap = position; vDens = ' + (hasDens ? 'color_1.r' : '1.0') + ';');
