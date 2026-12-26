@@ -289,18 +289,3 @@ body.menu #presence{display:none}
 @media (max-width:560px){#presence{top:calc(62px + env(safe-area-inset-top));gap:6px}#presence .pchip{min-height:36px;padding:0 10px 0 8px;font-size:13px;gap:5px}#presence .pico{display:none}}
 @media (min-width:768px) and (max-width:1024px){body.drawer-open #presence{left:calc(50% - 170px)}}
 @media (min-width:1025px){body.drawer-open #presence{left:calc(50% - 190px)}}
-/* ---- v24 final: loading bar, wardrobe chip, recovery card, smooth chat scroll */
-.loadbar{position:relative;height:6px;border-radius:99px;margin:10px 0 6px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);overflow:hidden}
-.loadbar i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#ff4fc0,#9b6bff 60%,#4fd2ff);box-shadow:0 0 12px rgba(255,79,192,.6);transition:width .25s ease}
-.loadbar.done i{width:100%!important}
-#presence .pwardrobe{pointer-events:none;gap:6px}
-.pwardrobe .tring{stroke:#9b6bff}
-.notice{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;width:min(440px,calc(100vw - 28px));padding:18px 18px 14px;border-radius:20px;
-  background:rgba(22,14,38,.78);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);box-shadow:0 18px 50px rgba(0,0,0,.45);color:#f4eefc}
-.notice .ntitle{margin:0 0 6px;font-weight:800;font-size:17px}
-.notice .nbody{margin:0 0 14px;font-size:15px;line-height:1.45;color:#ddd3ec}
-.notice .nacts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.notice .nacts .tool{min-height:44px;padding:0 18px}
-.notice .nacts .tool.primary{background:linear-gradient(135deg,#ff4fc0,#9b6bff);border-color:transparent;color:#fff;font-weight:800}
-#chatlog{scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){#chatlog{scroll-behavior:auto}.loadbar i{transition:none}}

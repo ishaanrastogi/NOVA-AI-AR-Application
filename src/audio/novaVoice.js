@@ -41,7 +41,7 @@ export class NovaVoice {
     this.hooks = hooks;                // {onStart, onEnd, onError}
     this.cfg = this._load();
     this.ctx = null; this.analyser = null; this.audio = null; this.abort = null;
-    this.speaking = false; this.synthLevel = 0; this.boundaryT = 0; this.wordRound = 0; this.engineUsed = 'none'; this.lastError = '';
+    this.speaking = false; this.synthLevel = 0; this.boundaryT = 0; this.engineUsed = 'none'; this.lastError = '';
     this._bufT = new Uint8Array(512); this._bufF = new Uint8Array(256);
     if ('speechSynthesis' in window) { this._voices(); speechSynthesis.onvoiceschanged = () => this._voices(); }
   }
@@ -95,21 +95,18 @@ export class NovaVoice {
 
   /** lip-sync drive: {level 0..1 (loudness), mid 0..1 (vowel energy)} — real audio when streaming, word-boundary pulses for device voices */
   levels() {
-    if (!this.speaking) return {level: 0, mid: 0, round: 0};
+    if (!this.speaking) return {level: 0, mid: 0};
     if (this.engineUsed !== 'browser' && this.analyser) {
       this.analyser.getByteTimeDomainData(this._bufT); let sum = 0;
       for (let i = 0; i < this._bufT.length; i++) { const v = (this._bufT[i] - 128) / 128; sum += v * v; }
       const rms = Math.sqrt(sum / this._bufT.length);
       this.analyser.getByteFrequencyData(this._bufF); let mid = 0; for (let i = 6; i < 40; i++) mid += this._bufF[i]; mid /= 34 * 255;
-      // rounded vowels (oo / oh / w) keep their energy low with weak upper formants: low-band dominance drives the lip funnel
-      let lo = 0, hi = 0; for (let i = 2; i < 10; i++) lo += this._bufF[i]; for (let i = 18; i < 60; i++) hi += this._bufF[i]; lo /= 8 * 255; hi /= 42 * 255;
-      const round = rms > 0.02 ? Math.max(0, Math.min(1, (lo - hi * 2.2) * 2.4)) : 0;
-      return {level: Math.min(1, rms * 4.2), mid: Math.min(1, mid * 1.6), round};
+      return {level: Math.min(1, rms * 4.2), mid: Math.min(1, mid * 1.6)};
     }
     // device voices expose no audio stream: drive the mouth from word-boundary events with a syllable-rate flutter
     const since = (performance.now() - this.boundaryT) / 1000, env = Math.exp(-since * 5.5);
     const flutter = 0.55 + 0.45 * Math.abs(Math.sin(performance.now() / 1000 * 13.5));
-    return {level: Math.min(1, (0.25 + 0.75 * env) * flutter * 0.75), mid: 0.4 * env, round: this.wordRound * env};
+    return {level: Math.min(1, (0.25 + 0.75 * env) * flutter * 0.75), mid: 0.4 * env};
   }
 
   stop() {
@@ -190,7 +187,7 @@ export class NovaVoice {
       const u = new SpeechSynthesisUtterance(parts[i++].trim()); if (v) { u.voice = v; u.lang = v.lang; }
       const q = /\?\s*$/.test(u.text) ? 1.04 : 1;                     // slight lift on questions
       u.rate = p.rate; u.pitch = p.pitch * q; u.volume = 1;
-      u.onboundary = e => { this.boundaryT = performance.now(); const w = (u.text || '').slice(e.charIndex || 0).match(/^[\w']+/); this.wordRound = w && /oo|ou|ow|o(?![aeiy])|u|w/i.test(w[0]) ? 0.7 : 0; };
+      u.onboundary = () => { this.boundaryT = performance.now(); };
       u.onstart = () => { this.boundaryT = performance.now(); };
       u.onend = () => setTimeout(next, /…\s*$/.test(u.text) ? 260 : 90);
       u.onerror = () => next();
